@@ -1,0 +1,35 @@
+{
+  "dependencies": {
+    "nitro-keychain": "0.1.0",
+    "nitro-mmkv": "0.3.0",
+    "nitro-ui-cli": "0.3.0",
+    "nitro-ui-core": "0.3.0",
+    "nitro-ui-desktop": "0.0.4",
+    "nitro-ui-glass": "0.3.0",
+    "nitro-ui-macos": "0.0.4",
+    "nitro-ui-navigation": "0.3.0",
+    "nitro-ui-renderer": "0.3.0",
+    "react": "19.3.0"
+  },
+  "name": "audionook",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "Modules/*"
+  ],
+  "scripts": {
+    "postinstall": "nitro-ui prepare",
+    "typecheck": "tsc --noEmit",
+    "macos": "nitro-ui-macos run",
+    "macos:start": "nitro-ui-macos start",
+    "macos:prepare": "nitro-ui-macos prepare",
+    "macos:build": "nitro-ui-macos build",
+    "macos:package": "nitro-ui-macos package",
+    "mock": "bun ../app/mock/server.ts",
+    "test": "bun test test"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "7.0.2"
+  }
+}
