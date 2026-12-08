@@ -1,0 +1,100 @@
+# Evaluating nitro-ui-macos for Audio Nook
+
+Written 2026-12-08, against `nitro-ui-macos` 0.0.4 and `nitro-ui-desktop` 0.0.4
+([imranbarbhuiya/nitro-ui-desktop](https://github.com/imranbarbhuiya/nitro-ui-desktop)), on NitroUI 0.3.0.
+
+## Verdict
+
+**It can carry Audio Nook, with one app-local native module.** The UI side is a good fit: the
+sidebar, toolbar, controls, menus, keyboard shortcuts, context menus, extra windows and light/dark
+all have real AppKit-backed APIs. What NitroUI lacks is *media and files*: there is no audio player
+and no filesystem or download-to-file module anywhere in the NitroUI ecosystem. Both are covered by
+a small macOS-only Nitro module in this app (`Modules/NookAudio`, AVPlayer and URLSession), which
+the toolchain supports as a first-class pattern (local modules under `Modules/`, autolinked by
+`prepare`).
+
+**Maturity: very early.** nitro-ui-macos 0.0.0 was published 2026-12-03 and 0.0.4 on 2026-12-07;
+NitroUI itself is 0.x (0.3.0 on 2026-12-02, 0.4.0 already out on 2026-12-06), and nitro-ui-macos
+pins *exact* versions of NitroUI 0.3.0 and a `nitro-core` nightly, so upgrades are lock-step. The
+code is careful and well documented (a parity matrix checked against every spec, per-control
+guides, troubleshooting), and the empty app built and launched first time, but expect API churn
+and few people having walked the same road. Treat it as a prototype platform, not yet a production
+one.
+
+## What nitro-ui-macos is
+
+- **A renderer, not React Native.** NitroUI (Margelo) is a React renderer whose host components
+  (`View`, `Text`, `Image`, `ScrollView`, `List`, `TextInput`, …) are Nitro `HybridObject`s
+  implemented natively; layout is a Yoga-like engine (`layout={{ flex, gap, padding }}`), style is
+  a separate `style` prop (`background`, `cornerRadius`, `boxShadow`, gradients). There are no
+  React Native components or RN libraries; only *bare* Nitro modules work.
+- **nitro-ui-macos** adds an out-of-tree AppKit implementation of every NitroUI host view, a
+  bundler platform plugin (`Platform.OS === 'macos'`), and a CLI: `create`, `init`, `prepare`,
+  `start` (dev server with Fast Refresh), `build` (SwiftPM, Hermes; Release uses Static Hermes
+  bytecode), `run`, `package` (.dmg, signing, notarization).
+- **nitro-ui-desktop** adds desktop APIs (windows, menus, tray, dialogs, clipboard, notifications,
+  shell, global shortcuts, hover/cursor/right-click/key events/drag and drop on any view) and
+  AppKit controls as React components (`Button`, `SegmentedControl`, `Switch`, `Checkbox`,
+  `RadioGroup`, `Slider`, `Stepper`, `ProgressIndicator`, `PopUpButton`, `ComboBox`, `SearchField`,
+  `DatePicker`, `ColorWell`, `SourceList`, `WindowToolbar`).
+- **An app** is a NitroUI project (`src/index.tsx` calls `registerApp(App)`) plus a `macos/`
+  SwiftPM project (`main.swift` with an `NitroUIAppDelegate`), generated wrappers in `.nitro/macos`.
+
+### Install requirements (as met on this Mac)
+
+| Need | Here |
+| --- | --- |
+| macOS + Xcode 27 / Swift 6.4 | Xcode 27.1, Swift 6.4, macOS 26.7 |
+| Bun **≥ 1.4.4** (package `engines`) | The repo pins 1.4.2 for Exact, so `nitro/mise.toml` pins 1.4.5 for `nitro/` only |
+| NitroUI 0.3.0 exactly, `nitro-core` nightly 137 | Installed by `create` |
+| First build | 142 s (compiles the native renderer and Hermes glue); later builds are incremental |
+
+No Rust, no vendoring: everything comes from npm.
+
+## Feature map
+
+✅ supported natively · 🟡 supported with work in JS or a compromise · 🔧 needs our native module · ❌ gap
+
+| Audio Nook feature | nitro-ui-macos / NitroUI | Fit |
+| --- | --- | --- |
+| HTTP to the ABS server | `fetch` from `nitro-networking` (installed as a global by the runtime), `AbortController` | ✅ (no per-request timeout like Exact's `exactTimeout`) |
+| Keychain sign-in | `nitro-keychain` 0.1.0, listed by nitro-ui-macos as "compiles and links" | ✅ async API; `store.ts` keeps a synchronous cache over one Keychain item |
+| Persisted UI state (sort, layout, volume, rate…) | `nitro-mmkv` (Application Support) | ✅ |
+| Sign-in form | `TextInput` (IME, undo, focus ring) or `SearchField`/`ComboBox`; `Button` | ✅ |
+| Sidebar: sections, counts, icons, ↑/↓, type-to-select | `SourceList` (NSOutlineView source list: sections, SF Symbols, badges, nesting, context menus) | ✅ native, better than the drawn one in `app/sidebar.contract` |
+| Sidebar search field | `SearchField` above the `SourceList` | ✅ |
+| Folding sections | `SourceList` sections are always expanded; use parent rows with `expandedIds` | 🟡 |
+| Sidebar fold (⌃⌘S) and drag width | `createSplitNavigator` (NSSplitViewController) + toolbar `sidebarToggle` | 🟡 split navigator is a *navigation* router; a hand-built row with a fixed-width sidebar is simpler |
+| Now-playing card and account menu at the sidebar foot | Plain views under the `SourceList`; `PopUpButton` or `DesktopMenu.showContextMenu` | ✅ |
+| Toolbar: back, Books/Series/Authors/Collections, grid/list, sort, filter | `WindowToolbar` with `navigational` buttons, `segmented`, `menu` items (checkmarks) | ✅ native |
+| Cover grids, lists | `ScrollView` with wrapping flex rows, or virtualized `List`; remote covers through `ImageLoader(() => fetch(url).arrayBuffer())` | ✅ |
+| Hover state, Play button on cover hover, pointer cursor | `useDesktopInteraction` (`onHoverChange`, `cursor`) | ✅ |
+| Context menus on books | `onSecondaryClick` + `DesktopMenu.showContextMenu` | ✅ |
+| Shelves (horizontal rows) | horizontal `ScrollView` | ✅ |
+| Item detail: gradient hero, About/More, Information grid, chapters | `View` linear-gradient backgrounds, `Text numberOfLines`, flex wrap | ✅ |
+| Now Playing backdrop from the cover colour | No image colour sampling API; `loadImage()` gives an `Image`, no pixel access shown | 🟡 use a blurred/dimmed cover or a fixed tint |
+| Scrubber with chapter ticks, drag and arrow keys | `Slider` (NSSlider, tick marks) or a drawn bar with `PanGestureRecognizer` | ✅ |
+| Volume, speed pill, ••• menu, chapters panel | `Slider`, `PopUpButton`/`DesktopMenu`, views | ✅ |
+| **Audio playback / streaming** | Nothing in NitroUI | 🔧 `NookAudio` (AVPlayer over the session's track URLs) |
+| Progress sync, session sync/close | Plain `fetch` in `abs.ts` | ✅ |
+| **Offline downloads** (bytes straight to disk, cancel) | No filesystem or download module | 🔧 `NookAudio` (URLSession download-to-file, cancel, remove); index and progress queue in MMKV |
+| Playing downloaded files | AVPlayer with `file://` URLs | 🔧 same module |
+| Keyboard shortcuts (space, ⌘←/→, ⌃⌘S, ⌘F…) | `DesktopMenu.setApplicationMenu` items with `shortcut` (menu accelerators), `onKeyDown` on focused views | ✅ |
+| Media keys / Now Playing in Control Centre | No API | 🔧 could go in `NookAudio` (MPRemoteCommandCenter); not done |
+| Mini Player | `createDesktopWindow({ alwaysOnTop, width, height })` gives a second, small floating window with its own React tree | 🟡 the Exact app *shrinks the main window*; nitro-ui-desktop has no handle on the first window's frame, so the mini player is a separate window |
+| Light/dark | `useColorScheme()`, `Appearance`; native controls follow the system | ✅ |
+| Liquid Glass (macOS 26) | `nitro-ui-glass` (`NSGlassEffectView`) | ✅ optional |
+| Release build, .dmg, signing | `nitro-ui-macos package` | ✅ |
+| Tests | No UI test runner like Exact's contract tests; Bun tests for the data layer; agent-desktop for the window | 🟡 |
+
+## Gaps, in order of weight
+
+1. **No audio and no file I/O in NitroUI** → an app-local native module (`Modules/NookAudio`) is
+   required. It is small, macOS-only (`nitro-macos.json`), and fits the toolchain's documented path,
+   but it is Swift the team owns.
+2. **Very young, lock-step versions.** Pinned to NitroUI 0.3.0 while 0.4.0 is out; an upgrade waits
+   for a nitro-ui-macos release.
+3. **No handle on the main window's frame** → Mini Player as a separate floating window.
+4. **No image colour sampling** → the player's cover-coloured backdrop is approximated.
+5. **No UI test harness** comparable to Exact's `*.test.contract` files.
+6. Bun ≥ 1.4.4 vs the repo's 1.4.2 pin (solved per-directory with `nitro/mise.toml`).
