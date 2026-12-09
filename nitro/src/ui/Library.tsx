@@ -1,14 +1,13 @@
-// Browsing pieces (library.contract): the cover grid and list, shelves, and the series, author and
-// collection cards. Covers come straight from the server; hover shows a Play button, and a
-// right-click opens the book's menu.
-import { useRef } from 'react'
+// Browsing pieces (library.contract), on AppKit views from NookKit: covers in an NSCollectionView
+// (a wrapping grid or a sideways shelf, with native selection, a Play button on hover, double-click
+// or Return to open, and a right-click menu), books in an NSTableView for the list layout, and the
+// page frames the screens share.
 import { DesktopMenu, type MenuItem } from 'nitro-ui-desktop'
-import { Image, ScrollView, ScrollViewContent, Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
+import { Grid, Table, type NookGridItem, type NookTableColumn } from 'app-nookkit'
 import type { AuthorCard, Book, GroupCard } from '../data/types'
-import { Cover, imageFor, Icon } from './Cover'
-import { booksText, lengthText, progressText } from './format'
-import { useHover, useTap } from './hooks'
-import { useTheme, type Theme } from './theme'
+import { booksText, lengthText, percentText } from './format'
+import { useTheme } from './theme'
 
 export type BookActions = {
   open: (id: string) => void
@@ -16,177 +15,147 @@ export type BookActions = {
   menu: (book: Book) => MenuItem[]
 }
 
-function ProgressLine({ t, progress }: { t: Theme; progress: number }) {
+const progressLabel = (p: number) => (p >= 1 ? 'Finished' : p > 0 ? percentText(p) : '')
+
+export function bookItem(book: Book, caption?: string): NookGridItem {
+  return {
+    id: book.id,
+    title: book.title,
+    subtitle: book.author,
+    caption,
+    image: book.cover,
+    progress: book.progress > 0 && book.progress < 1 ? book.progress : -1,
+    progressText: progressLabel(book.progress),
+    playable: true,
+  }
+}
+
+/** Covers of books: a grid that fills the page, or a shelf when `horizontal`. */
+export function BookGrid({ books, actions, horizontal = false, captions, label = 'Books' }: {
+  books: Book[]; actions: BookActions; horizontal?: boolean; captions?: (b: Book) => string; label?: string
+}) {
+  const byId = new Map(books.map((b) => [b.id, b]))
   return (
-    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 14 }}>
-      {progress > 0 && progress < 1 ? (
-        <View layout={{ width: 40, height: 4 }} style={{ background: t.track, cornerRadius: 2 }}>
-          <View layout={{ width: Math.max(4, 40 * progress), height: 4 }} style={{ background: t.secondary, cornerRadius: 2 }} />
-        </View>
-      ) : null}
-      <Text fontSize={11} color={t.secondary}>{progressText(progress)}</Text>
-    </View>
+    <Grid
+      items={books.map((b) => bookItem(b, captions?.(b)))}
+      horizontal={horizontal}
+      accessibilityLabel={label}
+      layout={horizontal ? undefined : { flex: 1 }}
+      onActivate={actions.open}
+      onPlay={actions.play}
+      onContextMenu={(id, at) => { const b = byId.get(id); if (b) DesktopMenu.showContextMenu(actions.menu(b), at) }}
+    />
   )
 }
 
-/** A Play button on glass, shown on a cover under the pointer. */
-function PlayBadge({ onPlay }: { onPlay: () => void }) {
-  const tap = useTap(onPlay)
+const BOOK_COLUMNS: NookTableColumn[] = [
+  { id: 'cover', title: '', width: 28, minWidth: 28, kind: 'image' },
+  { id: 'title', title: 'Title', width: 260, grows: true },
+  { id: 'author', title: 'Author', width: 160, secondary: true },
+  { id: 'series', title: 'Series', width: 160, secondary: true },
+  { id: 'length', title: 'Length', width: 70, align: 'right', numeric: true, secondary: true },
+  { id: 'progress', title: 'Progress', width: 64, kind: 'progress' },
+  { id: 'percent', title: '', width: 60, numeric: true, secondary: true },
+]
+
+/** Books as a table: cover, title, author, series, length and progress. */
+export function BookTable({ books, actions, scrollable = true, label = 'Books' }: { books: Book[]; actions: BookActions; scrollable?: boolean; label?: string }) {
+  const byId = new Map(books.map((b) => [b.id, b]))
   return (
-    <View
-      gestureRecognizers={tap}
-      layout={{ position: 'absolute', left: 8, bottom: 8, width: 36, height: 22, alignItems: 'center', justifyContent: 'center' }}
-      style={{ background: '#ffffffcc', cornerRadius: 6 }}
-    >
-      <Icon name="play.fill" size={12} color="#000000cc" />
-    </View>
+    <Table
+      columns={BOOK_COLUMNS}
+      rows={books.map((b) => ({
+        id: b.id,
+        cells: [b.cover, b.title, b.author, b.series, lengthText(b.duration), b.progress > 0 && b.progress < 1 ? String(b.progress) : '-1', progressLabel(b.progress)],
+      }))}
+      rowHeight={30}
+      alternatingRows
+      scrollable={scrollable}
+      accessibilityLabel={label}
+      layout={scrollable ? { flex: 1 } : undefined}
+      onActivate={actions.open}
+      onContextMenu={(id, at) => { const b = byId.get(id); if (b) DesktopMenu.showContextMenu(actions.menu(b), at) }}
+    />
   )
 }
 
-export function BookCard({ book, size = 128, actions }: { book: Book; size?: number; actions: BookActions }) {
+/** Series, collections or playlists, each shown by its first cover. */
+export function GroupGrid({ cards, onOpen, horizontal = false, label }: { cards: GroupCard[]; onOpen: (id: string) => void; horizontal?: boolean; label: string }) {
+  return (
+    <Grid
+      items={cards.map((c) => ({ id: c.id, title: c.name, subtitle: booksText(c.count), image: c.covers[0] ?? '', progress: -1 }))}
+      itemWidth={140}
+      horizontal={horizontal}
+      accessibilityLabel={label}
+      layout={horizontal ? undefined : { flex: 1 }}
+      onActivate={onOpen}
+    />
+  )
+}
+
+/** Authors, each by their photo in a circle. */
+export function AuthorGrid({ authors, onOpen, horizontal = false }: { authors: AuthorCard[]; onOpen: (id: string) => void; horizontal?: boolean }) {
+  return (
+    <Grid
+      items={authors.map((a) => ({ id: a.id, title: a.name, subtitle: a.count ? booksText(a.count) : '', image: a.image, progress: -1, shape: 'circle' }))}
+      itemWidth={112}
+      horizontal={horizontal}
+      accessibilityLabel="Authors"
+      layout={horizontal ? undefined : { flex: 1 }}
+      onActivate={onOpen}
+    />
+  )
+}
+
+/** A titled sideways shelf. */
+export function Shelf({ title, children }: { title: string; children: React.ReactNode }) {
   const t = useTheme()
-  const ref = useRef<ViewRef | null>(null)
-  const hovered = useHover(ref, {
-    tooltip: `${book.title} — ${book.author}`,
-    onSecondaryClick: (e) => { if (ref.current) DesktopMenu.showContextMenu(actions.menu(book), { x: e.x, y: e.y, view: ref.current }) },
-  })
-  const open = useTap(() => actions.open(book.id))
   return (
-    <View ref={ref} layout={{ width: size, gap: 2 }} gestureRecognizers={open}>
-      <View layout={{ width: size, height: size, marginBottom: 8 }} style={{ scale: hovered ? 1.03 : 1 }}>
-        <Cover src={book.cover} size={size} title={book.title} />
-        {hovered ? <PlayBadge onPlay={() => actions.play(book.id)} /> : null}
-      </View>
-      <Text fontSize={13} fontWeight="semibold" color={t.label} numberOfLines={1}>{book.title}</Text>
-      <Text fontSize={11} color={t.secondary} numberOfLines={1}>{book.author}</Text>
-      <ProgressLine t={t} progress={book.progress} />
+    <View layout={{ gap: 8 }}>
+      <Text fontSize={17} fontWeight="bold" color={t.label}>{title}</Text>
+      {children}
     </View>
   )
 }
 
-export function BookGrid({ books, actions }: { books: Book[]; actions: BookActions }) {
-  return (
-    <View layout={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, rowGap: 22 }}>
-      {books.map((b) => <BookCard key={b.id} book={b} actions={actions} />)}
-    </View>
-  )
-}
-
-function BookRow({ book, actions, index }: { book: Book; actions: BookActions; index: number }) {
+/** A page's title and its one line of facts, with optional controls at its trailing edge. */
+export function PageTitle({ title, subtitle, children }: { title: string; subtitle?: string; children?: React.ReactNode }) {
   const t = useTheme()
-  const ref = useRef<ViewRef | null>(null)
-  const hovered = useHover(ref, {
-    onSecondaryClick: (e) => { if (ref.current) DesktopMenu.showContextMenu(actions.menu(book), { x: e.x, y: e.y, view: ref.current }) },
-  })
-  const open = useTap(() => actions.open(book.id))
   return (
-    <View
-      ref={ref}
-      gestureRecognizers={open}
-      layout={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, paddingHorizontal: 8 }}
-      style={{ background: hovered ? t.fill : index % 2 ? t.fill : 'transparent', cornerRadius: 6 }}
-    >
-      <Cover src={book.cover} size={40} radius={4} shadow={false} title={book.title} />
+    <View layout={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginBottom: 16 }}>
       <View layout={{ flex: 1, gap: 2 }}>
-        <Text fontSize={13} fontWeight="semibold" color={t.label} numberOfLines={1}>{book.title}</Text>
-        <Text fontSize={11} color={t.secondary} numberOfLines={1}>{book.author}</Text>
+        <Text fontSize={22} fontWeight="bold" color={t.label}>{title}</Text>
+        {subtitle ? <Text fontSize={12} color={t.secondary}>{subtitle}</Text> : null}
       </View>
-      <Text fontSize={12} color={t.secondary} layout={{ width: 160 }} numberOfLines={1}>{book.series}</Text>
-      <Text fontSize={12} color={t.secondary} layout={{ width: 70 }} textAlign="end">{lengthText(book.duration)}</Text>
-      <View layout={{ width: 120, alignItems: 'flex-end' }}><ProgressLine t={t} progress={book.progress} /></View>
-    </View>
-  )
-}
-
-export function BookList({ books, actions }: { books: Book[]; actions: BookActions }) {
-  return <View layout={{ gap: 0 }}>{books.map((b, i) => <BookRow key={b.id} book={b} index={i} actions={actions} />)}</View>
-}
-
-/** A horizontal shelf of cards that scrolls sideways. */
-export function Shelf({ title, width, children }: { title: string; width: number; children: React.ReactNode }) {
-  const t = useTheme()
-  return (
-    <View layout={{ gap: 10 }}>
-      <Text fontSize={20} fontWeight="bold" color={t.label}>{title}</Text>
-      <ScrollView layout={{ flex: 0, height: 210 }} showsVerticalScrollIndicator={false}>
-        <ScrollViewContent layout={{ flexDirection: 'row', flexShrink: 0, width, gap: 20, paddingBottom: 8 }}>
-          {children}
-        </ScrollViewContent>
-      </ScrollView>
-    </View>
-  )
-}
-
-/** Up to three covers fanned, for a series, collection or playlist. */
-export function GroupCardView({ card, onOpen, subtitle }: { card: GroupCard; onOpen: (id: string) => void; subtitle?: string }) {
-  const t = useTheme()
-  const ref = useRef<ViewRef | null>(null)
-  const hovered = useHover(ref)
-  const tap = useTap(() => onOpen(card.id))
-  const covers = card.covers.slice(0, 3)
-  return (
-    <View ref={ref} gestureRecognizers={tap} layout={{ width: 150, gap: 2 }}>
-      <View layout={{ width: 150, height: 128, marginBottom: 8 }} style={{ scale: hovered ? 1.03 : 1 }}>
-        {covers.length === 0 ? <Cover src="" size={128} title={card.name} /> : null}
-        {covers.map((c, i) => (
-          <View key={c} layout={{ position: 'absolute', left: i * 11, top: 0 }}>
-            <Cover src={c} size={128 - (covers.length - 1 - i) * 0} radius={6} />
-          </View>
-        )).reverse()}
-      </View>
-      <Text fontSize={13} fontWeight="semibold" color={t.label} numberOfLines={1}>{card.name}</Text>
-      <Text fontSize={11} color={t.secondary}>{subtitle ?? booksText(card.count)}</Text>
-    </View>
-  )
-}
-
-export function AuthorCardView({ author, onOpen }: { author: AuthorCard; onOpen: (id: string) => void }) {
-  const t = useTheme()
-  const ref = useRef<ViewRef | null>(null)
-  const hovered = useHover(ref)
-  const tap = useTap(() => onOpen(author.id))
-  const initials = author.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('')
-  return (
-    <View ref={ref} gestureRecognizers={tap} layout={{ width: 128, gap: 2, alignItems: 'center' }}>
-      <View layout={{ width: 112, height: 112, marginBottom: 8, alignItems: 'center', justifyContent: 'center' }} style={{ cornerRadius: 56, background: t.fillStrong, scale: hovered ? 1.03 : 1 }}>
-        {author.image
-          ? <Image image={imageFor(author.image)} resizeMode="cover" layout={{ width: 112, height: 112 }} style={{ cornerRadius: 56 }} />
-          : <Text fontSize={34} fontWeight="semibold" color={t.secondary}>{initials}</Text>}
-      </View>
-      <Text fontSize={13} fontWeight="semibold" color={t.label} numberOfLines={1} textAlign="center">{author.name}</Text>
-      <Text fontSize={11} color={t.secondary}>{booksText(author.count)}</Text>
-    </View>
-  )
-}
-
-export function Grid({ children }: { children: React.ReactNode }) {
-  return <View layout={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, rowGap: 22 }}>{children}</View>
-}
-
-/** A page's large title and its one line of facts, as the library screens open. */
-export function PageTitle({ title, subtitle }: { title: string; subtitle?: string }) {
-  const t = useTheme()
-  return (
-    <View layout={{ gap: 2, marginBottom: 20 }}>
-      <Text fontSize={28} fontWeight="bold" color={t.label}>{title}</Text>
-      {subtitle ? <Text fontSize={13} color={t.secondary}>{subtitle}</Text> : null}
+      {children}
     </View>
   )
 }
 
 export function Message({ text }: { text: string }) {
   const t = useTheme()
-  return <View layout={{ paddingVertical: 40, alignItems: 'center' }}><Text fontSize={14} color={t.secondary}>{text}</Text></View>
+  return <View layout={{ paddingVertical: 40, alignItems: 'center' }}><Text fontSize={13} color={t.secondary}>{text}</Text></View>
 }
 
-/** A scrolling page with the library screens' margins. */
+/** A page that scrolls as a whole (Listen Now, a book's page). */
 export function Page({ children }: { children: React.ReactNode }) {
   const t = useTheme()
   return (
-    <View layout={{ flex: 1 }} style={{ background: t.canvas }}>
+    <View layout={{ flex: 1 }} style={{ background: t.content }}>
       <ScrollView>
-        <ScrollViewContent layout={{ paddingHorizontal: 32, paddingTop: 24, paddingBottom: 40, gap: 0 }}>{children}</ScrollViewContent>
+        <ScrollViewContent layout={{ paddingHorizontal: 28, paddingTop: 20, paddingBottom: 32, gap: 0 }}>{children}</ScrollViewContent>
       </ScrollView>
+    </View>
+  )
+}
+
+/** A page with a fixed header over one view that scrolls itself: a grid or a table. */
+export function FillPage({ header, children }: { header: React.ReactNode; children: React.ReactNode }) {
+  const t = useTheme()
+  return (
+    <View layout={{ flex: 1 }} style={{ background: t.content }}>
+      <View layout={{ paddingHorizontal: 28, paddingTop: 20 }}>{header}</View>
+      <View layout={{ flex: 1 }}>{children}</View>
     </View>
   )
 }

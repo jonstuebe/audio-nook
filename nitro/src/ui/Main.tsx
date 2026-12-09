@@ -3,19 +3,20 @@
 // switch, layout, sort and filter; and the page the sidebar and the stack choose. A book's
 // detail, the player, an author, a series or a collection push onto the stack.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DesktopMenu, SearchField, SourceList, WindowToolbar, type MenuItem, type SourceListItem, type ToolbarItemConfig } from 'nitro-ui-desktop'
-import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { DesktopDialog, PopUpButton, SearchField, SourceList, WindowToolbar, type MenuItem, type SearchFieldHandle, type SourceListItem, type ToolbarItemConfig } from 'nitro-ui-desktop'
+import { View, type ViewRef } from 'nitro-ui-renderer'
+import { EffectView } from 'app-nookkit'
 import type { Book, Library, Session } from '../data/types'
 import { abs, prefs } from '../platform'
 import { Icon } from './Cover'
-import { useResource, useTap } from './hooks'
+import { useResource } from './hooks'
 import { PlayerProvider, usePlayer } from './player'
 import { useTheme } from './theme'
 import { useDownloads, DownloadsProvider } from './downloads'
 import type { BookActions } from './Library'
 import { AuthorScreen, AuthorsScreen, BooksScreen, CollectionScreen, CollectionsScreen, DownloadsScreen, HomeScreen, PlaylistScreen, SearchScreen, SeriesListScreen, SeriesScreen } from './screens'
 import { DetailScreen } from './Detail'
-import { NowPlaying, SidebarNowPlaying } from './NowPlaying'
+import { NowPlaying, RATES, SidebarNowPlaying } from './NowPlaying'
 import { useShortcuts } from './shortcuts'
 import { openMiniPlayer } from './MiniPlayer'
 
@@ -41,6 +42,7 @@ const SORTS = [
   { id: 'added', label: 'Recently Added' },
   { id: 'progress', label: 'Progress' },
 ]
+export { SORTS }
 export const FILTERS = [
   { id: 'all', label: 'All Books' },
   { id: 'in-progress', label: 'In Progress' },
@@ -84,6 +86,7 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
   const [filter, setFilter] = useState(() => prefs.get('filter', 'all'))
   const [layout, setLayout] = useState<'grid' | 'list'>(() => prefs.get('layout', 'grid'))
   const [query, setQuery] = useState('')
+  const search = useRef<SearchFieldHandle | null>(null)
 
   const libraries = useResource(() => abs.libraries(server), [server])
   const playlists = useResource(() => abs.playlists(server), [server])
@@ -136,11 +139,26 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
     skip: player.skip,
     chapter: player.chapter,
     back: () => { if (stack.length) back() },
-    find: () => go('search'),
+    find: () => { search.current?.focus() },
     section: (i) => { const s = sectionIds[i]; if (s) go(s) },
     showPlayer: () => { if (player.session) push({ kind: 'player' }) },
     miniPlayer: () => { if (player.session) openMiniPlayer() },
-  }, { space: section !== 'search', sections: ['Listen Now', 'Downloads', ...libs.map((l) => l.name)] })
+    rate: (step) => {
+      const i = RATES.indexOf(player.rate)
+      const next = RATES[Math.max(0, Math.min(RATES.length - 1, (i < 0 ? 1 : i) + step))]
+      if (next !== undefined) player.setRate(next)
+    },
+    setRate: (r) => player.setRate(r),
+    volume: (step) => player.setVolume(Math.max(0, Math.min(1, player.volume + step))),
+    layout: (v) => { setLayout(v); prefs.set('layout', v) },
+    sort: (v) => { setSort(v); prefs.set('sort', v) },
+    filter: (v) => { setFilter(v); prefs.set('filter', v) },
+    tab: (v) => { setTab(v); prefs.set('tab', v); if (!section.startsWith('library:')) go(`library:${libraryId}`) },
+  }, {
+    space: section !== 'search',
+    sections: ['Listen Now', 'Downloads', ...libs.map((l) => l.name)],
+    layout, sort, filter, tab, rate: player.rate, playing: player.playing, hasSession: !!player.session,
+  })
 
   // The sidebar's rows, as sidebar.contract lists them.
   const items = useMemo<SourceListItem[]>(() => {
@@ -181,7 +199,7 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
       list.push({ id: 'tabs', kind: 'segmented', label: 'Browse', segments: TABS.map((x) => ({ id: x.id, label: x.label })), selectedSegmentIndex: TABS.findIndex((x) => x.id === tab) })
       list.push({ id: 'flex2', kind: 'flexibleSpace' })
       if (tab === 'books') {
-        list.push({ id: 'layout', kind: 'toggle', label: 'List', symbolName: 'list.bullet', active: layout === 'list', tooltip: layout === 'list' ? 'Show as Grid' : 'Show as List' })
+        list.push({ id: 'layout', kind: 'segmented', label: 'View', segments: [{ id: 'grid', symbolName: 'square.grid.2x2', tooltip: 'as Grid' }, { id: 'list', symbolName: 'list.bullet', tooltip: 'as List' }], selectedSegmentIndex: layout === 'list' ? 1 : 0 })
         list.push({ id: 'sort', kind: 'menu', label: 'Sort', symbolName: 'arrow.up.arrow.down', menuItems: SORTS, selectedMenuItemId: sort })
         list.push({ id: 'filter', kind: 'menu', label: 'Filter', symbolName: filter === 'all' ? 'line.3.horizontal.decrease' : 'line.3.horizontal.decrease.circle.fill', menuItems: FILTERS, selectedMenuItemId: filter })
       }
@@ -207,8 +225,6 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
   else if (tab === 'collections') page = <CollectionsScreen nav={nav} title={sectionTitle} />
   else page = <BooksScreen key={`${libraryId}:${epoch}`} nav={nav} title={sectionTitle} sort={sort} filter={filter} layout={layout} onClearFilter={() => { setFilter('all'); prefs.set('filter', 'all') }} />
 
-  const initial = (session.username[0] ?? '?').toUpperCase()
-
   return (
     <View layout={{ flex: 1, flexDirection: 'row' }} style={{ background: t.canvas }}>
       <WindowToolbar
@@ -216,17 +232,22 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
         items={toolbar}
         onItemPress={(id) => {
           if (id === 'back') back()
-          if (id === 'layout') { const v = layout === 'list' ? 'grid' : 'list'; setLayout(v); prefs.set('layout', v) }
           if (id === 'nowplaying') push({ kind: 'player' })
         }}
-        onSegmentSelect={(_id, i) => { const v = TABS[i]?.id ?? 'books'; setTab(v); prefs.set('tab', v) }}
+        onSegmentSelect={(id, i) => {
+          if (id === 'layout') { const v = i === 1 ? 'list' : 'grid'; setLayout(v); prefs.set('layout', v); return }
+          const v = TABS[i]?.id ?? 'books'
+          setTab(v)
+          prefs.set('tab', v)
+        }}
         onMenuSelect={(id, value) => {
           if (id === 'sort') { setSort(value); prefs.set('sort', value) }
           if (id === 'filter') { setFilter(value); prefs.set('filter', value) }
         }}
       />
-      <View layout={{ width: 230, padding: 8, gap: 8 }} style={{ background: t.sidebar }}>
+      <EffectView material="sidebar" layout={{ width: 230, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 6, gap: 8 }}>
         <SearchField
+          ref={search}
           value={query}
           placeholder="Search"
           accessibilityLabel="Search"
@@ -255,39 +276,41 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
           accessibilityLabel="Sidebar"
         />
         {player.session ? <SidebarNowPlaying onOpen={() => push({ kind: 'player' })} /> : null}
-        <AccountRow initial={initial} username={session.username} server={server} onSignOut={onSignOut} />
-      </View>
+        <AccountMenu username={session.username} server={server} onSignOut={onSignOut} />
+      </EffectView>
       <View layout={{ width: 1 }} style={{ background: t.separator }} />
-      <View layout={{ flex: 1 }}>{page}</View>
+      <View layout={{ flex: 1 }} style={{ background: t.content }}>{page}</View>
     </View>
   )
 }
 
-function AccountRow({ initial, username, server, onSignOut }: { initial: string; username: string; server: string; onSignOut: () => void }) {
-  const t = useTheme()
-  return (
-    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 6 }}>
-      <View layout={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }} style={{ background: t.accent, cornerRadius: 12 }}>
-        <Text fontSize={11} fontWeight="bold" color="#ffffff">{initial}</Text>
-      </View>
-      <View layout={{ flex: 1 }}>
-        <Text fontSize={12} fontWeight="semibold" color={t.label} numberOfLines={1}>{username}</Text>
-        <Text fontSize={10} color={t.secondary} numberOfLines={1}>{server.replace(/^https?:\/\//, '')}</Text>
-      </View>
-      <AccountMenuButton onSignOut={onSignOut} />
-    </View>
-  )
-}
-
-function AccountMenuButton({ onSignOut }: { onSignOut: () => void }) {
-  const t = useTheme()
+/** The account at the sidebar's foot: a pull-down button naming the user, with Sign Out. */
+function AccountMenu({ username, server, onSignOut }: { username: string; server: string; onSignOut: () => void }) {
   const ref = useRef<ViewRef | null>(null)
-  const tap = useTap(() => {
-    if (ref.current) DesktopMenu.showContextMenu([{ id: 'signout', label: 'Sign Out', onClick: onSignOut }], { x: 0, y: 22, view: ref.current })
-  })
+  const host = server.replace(/^https?:\/\//, '')
   return (
-    <View ref={ref} gestureRecognizers={tap} layout={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name="chevron.up.chevron.down" size={12} color={t.secondary} />
+    <View ref={ref}>
+      <PopUpButton
+        pullsDown
+        placeholder={username}
+        options={[
+          { id: 'server', label: host, symbolName: 'server.rack', disabled: true },
+          { id: 'sep', label: '', isSeparator: true },
+          { id: 'signout', label: 'Sign Out…', symbolName: 'rectangle.portrait.and.arrow.right' },
+        ]}
+        tooltip={`${username} on ${host}`}
+        accessibilityLabel="Account"
+        onSelect={(id) => {
+          if (id !== 'signout') return
+          void DesktopDialog.showMessageBox({
+            title: `Sign out of ${host}?`,
+            message: 'Downloaded books stay on this Mac.',
+            style: 'warning',
+            buttons: ['Sign Out', 'Cancel'],
+            parentView: ref.current ?? undefined,
+          }).then((r) => { if (r.buttonIndex === 0) onSignOut() })
+        }}
+      />
     </View>
   )
 }

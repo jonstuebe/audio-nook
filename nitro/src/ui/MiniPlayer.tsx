@@ -1,11 +1,12 @@
-// The Mini Player (MiniPlayer.swift in the Exact app): a small window that floats above others
-// with the cover, title, chapter, the transport and the scrubber. It reads the main window's
-// player through useSharedPlayer, since each window is its own React tree.
+// The Mini Player (MiniPlayer.swift in the Exact app): a small HUD window that floats above others
+// with the cover, title, chapter, the native transport buttons, the position slider and speed.
+// It reads the main window's player through useSharedPlayer, since each window is its own React
+// tree.
 import { useEffect, useRef } from 'react'
 import { createDesktopWindow, type DesktopWindow } from 'nitro-ui-desktop'
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { Cover } from './Cover'
-import { IconButton, Scrubber, Transport } from './NowPlaying'
+import { Scrubber, SpeedPopUp, SymbolButton, Transport } from './NowPlaying'
 import { chapterIndex, useSharedPlayer } from './player'
 import { useTheme } from './theme'
 
@@ -17,7 +18,7 @@ export function openMiniPlayer() {
     return
   }
   mini = createDesktopWindow(
-    { title: 'Mini Player', width: 320, height: 210, resizable: false, minimizable: false, alwaysOnTop: true, titleBarStyle: 'hiddenInset', vibrancy: 'hud', frameAutosaveName: 'MiniPlayer' },
+    { title: 'Mini Player', width: 320, height: 214, resizable: false, minimizable: false, alwaysOnTop: true, titleBarStyle: 'hiddenInset', vibrancy: 'hud', frameAutosaveName: 'MiniPlayer' },
     (win) => <MiniPlayer win={win} />,
   )
   const closed = mini.onClose(() => {
@@ -36,7 +37,7 @@ function MiniPlayer({ win }: { win: DesktopWindow }) {
   }, [win])
   const s = p?.session
   return (
-    <View layout={{ flex: 1, padding: 14, paddingTop: 30, gap: 10 }}>
+    <View layout={{ flex: 1, padding: 14, paddingTop: 30, gap: 8 }}>
       <View ref={drag} layout={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
         {s ? <Cover src={s.cover} size={56} radius={6} shadow={false} title={s.title} /> : null}
         <View layout={{ flex: 1, gap: 1 }}>
@@ -44,12 +45,13 @@ function MiniPlayer({ win }: { win: DesktopWindow }) {
           <Text fontSize={11} color={t.secondary} numberOfLines={1}>{s?.author ?? ''}</Text>
           <Text fontSize={11} color={t.secondary} numberOfLines={1}>{s ? s.chapters[chapterIndex(s, p!.position)]?.title ?? '' : ''}</Text>
         </View>
-        <IconButton name="pip.exit" size={14} color={t.secondary} label="Close Mini Player" onPress={() => win.close()} box={24} />
+        {p && s ? <SpeedPopUp p={p} size="small" /> : null}
+        <SymbolButton name="pip.exit" label="Close Mini Player" size="small" onPress={() => win.close()} />
       </View>
       {p && s ? (
         <>
           <Scrubber t={t} p={p} />
-          <Transport t={t} p={p} big={false} />
+          <Transport p={p} big={false} />
         </>
       ) : null}
     </View>
