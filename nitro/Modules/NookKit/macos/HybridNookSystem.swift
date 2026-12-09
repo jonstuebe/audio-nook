@@ -93,4 +93,47 @@ final class HybridNookSystem: HybridNookSystemSpec {
       }
     }
   }
+
+  static func enableSubmenus() throws {
+    NookKitSupport.onMainThread {
+      guard let menu = NSApp.mainMenu else { return }
+      for top in menu.items { top.submenu.map(enable) }
+    }
+  }
+
+  /// Gives each nested submenu's parent item a target that answers its action, so auto-enabling
+  /// keeps it (and so its items) enabled. Choosing a submenu's parent never sends the action.
+  private static func enable(_ menu: NSMenu) {
+    for item in menu.items {
+      guard let sub = item.submenu else { continue }
+      if item.action == nil {
+        item.target = SubmenuTarget.shared
+        item.action = #selector(SubmenuTarget.openSubmenu(_:))
+      }
+      enable(sub)
+    }
+  }
+}
+
+extension HybridNookSystem {
+  nonisolated(unsafe) private static var bareKeyMonitor: Any?
+
+  static func routeBareKeyEquivalents() throws {
+    NookKitSupport.onMainThread {
+      guard bareKeyMonitor == nil else { return }
+      bareKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard flags.isEmpty, event.charactersIgnoringModifiers == " " else { return event }
+        // A text field or text view being edited keeps its Space.
+        if event.window?.firstResponder is NSText { return event }
+        if let menu = NSApp.mainMenu, menu.performKeyEquivalent(with: event) { return nil }
+        return event
+      }
+    }
+  }
+}
+
+private final class SubmenuTarget: NSObject {
+  static let shared = SubmenuTarget()
+  @objc func openSubmenu(_ sender: Any?) {}
 }

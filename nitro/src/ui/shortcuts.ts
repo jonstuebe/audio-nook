@@ -5,6 +5,7 @@
 // field.
 import { useEffect, useRef } from 'react'
 import { DesktopMenu, isMacOS, type MenuItem } from 'nitro-ui-desktop'
+import { NookSystem } from 'app-nookkit'
 
 export type LibraryTabId = 'books' | 'series' | 'authors' | 'collections'
 
@@ -76,8 +77,8 @@ export function useShortcuts(commands: Commands, s: MenuState) {
           { id: 'as-grid', label: 'as Grid', shortcut: 'Alt+Cmd+1', checked: s.layout === 'grid', onClick: () => c().layout('grid') },
           { id: 'as-list', label: 'as List', shortcut: 'Alt+Cmd+2', checked: s.layout === 'list', onClick: () => c().layout('list') },
           { type: 'separator' },
-          { label: 'Sort By', submenu: SORTS.map((x): MenuItem => ({ id: `sort-${x.id}`, label: x.label, checked: s.sort === x.id, onClick: () => c().sort(x.id) })) },
-          { label: 'Show', submenu: FILTERS.map((x): MenuItem => ({ id: `filter-${x.id}`, label: x.label, checked: s.filter === x.id, onClick: () => c().filter(x.id) })) },
+          { id: 'sort', label: 'Sort By', enabled: true, submenu: SORTS.map((x): MenuItem => ({ id: `sort-${x.id}`, label: x.label, checked: s.sort === x.id, onClick: () => c().sort(x.id) })) },
+          { id: 'show', label: 'Show', enabled: true, submenu: FILTERS.map((x): MenuItem => ({ id: `filter-${x.id}`, label: x.label, checked: s.filter === x.id, onClick: () => c().filter(x.id) })) },
           { type: 'separator' },
           { role: 'toggleFullscreen' },
         ],
@@ -94,10 +95,12 @@ export function useShortcuts(commands: Commands, s: MenuState) {
           { id: 'nextch', label: 'Next Chapter', shortcut: 'Alt+Cmd+Right', enabled: s.hasSession, onClick: () => c().chapter(1) },
           { type: 'separator' },
           {
+            id: 'speed',
             label: 'Speed',
+            enabled: true,
             submenu: [
-              { id: 'faster', label: 'Faster', shortcut: 'Shift+Cmd+.', onClick: () => c().rate(1) },
-              { id: 'slower', label: 'Slower', shortcut: 'Shift+Cmd+,', onClick: () => c().rate(-1) },
+              { id: 'faster', label: 'Faster', shortcut: 'Alt+Cmd+Up', onClick: () => c().rate(1) },
+              { id: 'slower', label: 'Slower', shortcut: 'Alt+Cmd+Down', onClick: () => c().rate(-1) },
               { type: 'separator' },
               ...RATES.map((r): MenuItem => ({ id: `rate-${r}`, label: `${r}×`, checked: s.rate === r, onClick: () => c().setRate(r) })),
             ],
@@ -120,6 +123,7 @@ export function useShortcuts(commands: Commands, s: MenuState) {
     ]
     try {
       DesktopMenu.setApplicationMenu(menu)
+      if (isMacOS()) { NookSystem.enableSubmenus(); NookSystem.routeBareKeyEquivalents() }
     } catch (e) {
       console.warn('[menu] could not set the menu bar', e)
     }
@@ -129,7 +133,7 @@ export function useShortcuts(commands: Commands, s: MenuState) {
         if (s.hasSession) {
           DesktopMenu.setDockMenu([
             { id: 'dock-play', label: s.playing ? 'Pause' : 'Play', onClick: () => c().togglePlay() },
-            { id: 'dock-back', label: 'Skip Back 15 Seconds', onClick: () => c().skip(-15) },
+            { id: 'dock-back', label: 'Skip Back 30 Seconds', onClick: () => c().skip(-30) },
             { id: 'dock-fwd', label: 'Skip Forward 30 Seconds', onClick: () => c().skip(30) },
             { type: 'separator' },
             { id: 'dock-mini', label: 'Mini Player', onClick: () => c().miniPlayer() },

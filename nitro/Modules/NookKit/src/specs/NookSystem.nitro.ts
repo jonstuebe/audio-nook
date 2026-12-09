@@ -10,4 +10,15 @@ export declare class NookSystem extends HybridObject {
   static setOnColorsChange(listener?: () => void): void
   /** Hides or shows the app's main window (the one the NitroUI host opens), e.g. while signed out. */
   static setMainWindowVisible(visible: boolean): void
+  /**
+   * Enables every submenu in the menu bar (Playback ▸ Speed, View ▸ Sort By). nitro-ui-desktop leaves
+   * a submenu's parent item without an action, and AppKit's auto-enabling then disables it.
+   */
+  static enableSubmenus(): void
+  /**
+   * Lets the menu bar answer key equivalents that have no modifier (Playback ▸ Play on Space) before
+   * the focused control does. Without it the sidebar's outline swallows Space. Text editing keeps
+   * the key.
+   */
+  static routeBareKeyEquivalents(): void
 }

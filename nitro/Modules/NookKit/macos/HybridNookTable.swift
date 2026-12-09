@@ -171,7 +171,15 @@ final class HybridNookTable: HybridNookTableSpec {
       do { try self.onMenuListener?.callSync(self.rows[row].id, Double(local.x), Double(local.y)) } catch { NookKitSupport.report(error) }
     }
     view.content = scroll
+    // Fit the columns to the visible width whenever the table's frame changes, so a narrow
+    // panel (the player's chapters) never clips its last column.
+    scroll.contentView.postsFrameChangedNotifications = true
+    frameObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: .main) { [weak tableRef] _ in
+      tableRef?.sizeToFit()
+    }
   }
+
+  private var frameObserver: NSObjectProtocol?
 
   private func rebuildColumns() {
     for column in table.tableColumns { table.removeTableColumn(column) }
@@ -190,6 +198,7 @@ final class HybridNookTable: HybridNookTableSpec {
       }
       table.addTableColumn(column)
     }
+    table.sizeToFit()
     table.reloadData()
   }
 
@@ -295,6 +304,7 @@ final class HybridNookTable: HybridNookTableSpec {
   func setOnContextMenu(listener: (any Callback<(String, Double, Double), Void>)?) throws { onMenuListener = listener }
 
   deinit {
+    if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
     onSelectListener = nil
     onActivateListener = nil
     onMenuListener = nil
