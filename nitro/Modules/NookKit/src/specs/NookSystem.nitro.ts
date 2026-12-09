@@ -13,6 +13,7 @@ export declare class NookSystem extends HybridObject {
   /**
    * Enables every submenu in the menu bar (Playback ▸ Speed, View ▸ Sort By). nitro-ui-desktop leaves
    * a submenu's parent item without an action, and AppKit's auto-enabling then disables it.
+   * Also turns off automatic window tabbing, which would add Show Tab Bar to the View menu.
    */
   static enableSubmenus(): void
   /**

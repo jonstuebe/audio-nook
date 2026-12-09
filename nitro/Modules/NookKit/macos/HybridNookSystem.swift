@@ -96,6 +96,9 @@ final class HybridNookSystem: HybridNookSystemSpec {
 
   static func enableSubmenus() throws {
     NookKitSupport.onMainThread {
+      // The app has one main window, so AppKit's Show Tab Bar and Show All Tabs items in the
+      // View menu would do nothing useful; turning off automatic tabbing removes them.
+      NSWindow.allowsAutomaticWindowTabbing = false
       guard let menu = NSApp.mainMenu else { return }
       for top in menu.items { top.submenu.map(enable) }
     }
