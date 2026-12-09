@@ -46,7 +46,7 @@ export function useShortcuts(commands: Commands, opts: { space: boolean; section
           ...opts.sections.slice(0, 9).map((label, i): MenuItem => ({ id: `go${i}`, label, shortcut: `Cmd+${i + 1}`, onClick: () => c().section(i) })),
         ],
       },
-      { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { id: 'mini', label: 'Mini Player', shortcut: 'Alt+Cmd+M', onClick: () => c().miniPlayer() }, { type: 'separator' }, { role: 'front' }] },
+      { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { id: 'mini', label: 'Mini Player', shortcut: 'Shift+Cmd+M', onClick: () => c().miniPlayer() }, { type: 'separator' }, { role: 'front' }] },
     ]
     try {
       DesktopMenu.setApplicationMenu(menu)
