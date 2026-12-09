@@ -264,7 +264,7 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
         />
         <SourceList
           items={items}
-          selectedId={section === 'search' ? 'home' : section.startsWith('library:') && tab !== 'books' ? `browse:${tab}` : section}
+          selectedId={section === 'search' ? undefined : section.startsWith('library:') && tab !== 'books' ? `browse:${tab}` : section}
           onSelect={(id) => {
             if (id.startsWith('browse:')) {
               const v = id.slice(7) as LibraryTab
@@ -293,11 +293,11 @@ function AccountMenu({ username, server, onSignOut }: { username: string; server
   const ref = useRef<ViewRef | null>(null)
   const host = server.replace(/^https?:\/\//, '')
   return (
-    <View ref={ref} layout={{ alignItems: 'stretch' }}>
+    <View ref={ref} layout={{ width: 210 }}>
       <PopUpButton
         pullsDown
         placeholder={username}
-        layout={{ alignSelf: 'stretch' }}
+        layout={{ width: 210 }}
         options={[
           { id: 'server', label: host, symbolName: 'server.rack', disabled: true },
           { id: 'sep', label: '', isSeparator: true },

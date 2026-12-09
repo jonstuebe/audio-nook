@@ -86,7 +86,7 @@ export function DetailScreen({ id, nav }: { id: string; nav: Nav }) {
           </View>
           <View layout={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
             <Button title={player.loading === d.id ? 'Starting…' : playLabel} symbolName={playingThis && player.playing ? 'pause.fill' : 'play.fill'} variant="default" accessibilityLabel={playLabel}
-              onPress={() => { if (playingThis) player.toggle(); else void player.play(d.id) }} />
+              onPress={() => { if (playingThis) player.toggle(); else void player.play(d.id, progress >= 1 ? 0 : undefined) }} />
             <Button
               title={kept?.state === 'done' ? 'Remove Download' : kept?.state === 'downloading' ? `Downloading ${percentText(kept.progress)}` : kept?.state === 'failed' ? 'Retry Download' : 'Download'}
               symbolName={kept?.state === 'done' ? 'trash' : 'arrow.down.circle'}
