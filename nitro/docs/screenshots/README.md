@@ -14,7 +14,7 @@ hand-drawn version (commit 7e9675c), run from the same app binary.
 | Sorted by title, showing Not Started | `library-sorted-filtered-*.png` | none |
 | Series, Authors, Collections | `series-*.png`, `authors-*.png`, `collections-*.png` | `before/` same names |
 | Playlist | `playlist-*.png` | `before/playlist-*.png` |
-| Search | `search-*.png` | none (the old field ignored accessibility input) |
+| Search | `search-dark.png` (no light shot: see below) | none (the old field ignored accessibility input) |
 | Book page and its chapters | `detail-*.png` | `before/detail-*.png` |
 | Now Playing, chapters panel | `player-*.png` | `before/player-*.png` |
 | Speed pop-up open | `speed-menu-*.png` | none |
@@ -22,7 +22,14 @@ hand-drawn version (commit 7e9675c), run from the same app binary.
 | Downloads | `downloads-*.png` | `before/downloads-*.png` |
 | A cover's context menu | `context-menu-*.png` | none |
 | Sign Out sheet | `signout-alert-*.png` | none |
-| Playback and View menus | `menu-playback-*.png`, `menu-view-*.png` | none |
+| Playback and View menus | `menu-playback-*.png` (taken with no book loaded, so the playback items are disabled), `menu-view-*.png` | none |
+
+## Not captured
+
+- **Search in light mode.** In the final pass, letters typed into the focused toolbar search field
+  didn't arrive, though ⌘F focused it. Typing there worked in earlier runs the same day, and the
+  dark shot comes from one of those. The likely difference is the test script re-activating the app
+  before each keystroke batch, but that is unconfirmed.
 
 ## Accessibility roles
 
