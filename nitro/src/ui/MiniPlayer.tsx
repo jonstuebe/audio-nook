@@ -18,7 +18,7 @@ export function openMiniPlayer() {
     return
   }
   mini = createDesktopWindow(
-    { title: 'Mini Player', width: 320, height: 214, resizable: false, minimizable: false, alwaysOnTop: true, titleBarStyle: 'hiddenInset', vibrancy: 'hud', frameAutosaveName: 'MiniPlayer' },
+    { title: 'Mini Player', width: 320, height: 184, resizable: false, minimizable: false, alwaysOnTop: true, titleBarStyle: 'hiddenInset', vibrancy: 'hud', frameAutosaveName: 'MiniPlayer' },
     (win) => <MiniPlayer win={win} />,
   )
   const closed = mini.onClose(() => {

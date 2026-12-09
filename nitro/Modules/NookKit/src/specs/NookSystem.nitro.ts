@@ -21,4 +21,6 @@ export declare class NookSystem extends HybridObject {
    * the key.
    */
   static routeBareKeyEquivalents(): void
+  /** Focuses the key window's toolbar search field (Edit ▸ Find, ⌘F). nitro-ui-desktop has no focus call for it. */
+  static focusToolbarSearch(): void
 }

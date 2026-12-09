@@ -29,6 +29,7 @@ export type Commands = {
 
 export type MenuState = {
   space: boolean
+  canGoBack: boolean
   sections: string[]
   layout: 'grid' | 'list'
   sort: string
@@ -114,7 +115,7 @@ export function useShortcuts(commands: Commands, s: MenuState) {
       {
         label: 'Go',
         submenu: [
-          { id: 'goback', label: 'Back', shortcut: 'Cmd+[', onClick: () => c().back() },
+          { id: 'goback', label: 'Back', shortcut: 'Cmd+[', enabled: s.canGoBack, onClick: () => c().back() },
           { type: 'separator' },
           ...s.sections.slice(0, 9).map((label, i): MenuItem => ({ id: `go${i}`, label, shortcut: `Cmd+${i + 1}`, onClick: () => c().section(i) })),
         ],

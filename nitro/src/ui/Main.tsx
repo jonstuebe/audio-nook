@@ -3,9 +3,9 @@
 // switch, layout, sort and filter; and the page the sidebar and the stack choose. A book's
 // detail, the player, an author, a series or a collection push onto the stack.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DesktopDialog, PopUpButton, SearchField, SourceList, WindowToolbar, type MenuItem, type SearchFieldHandle, type SourceListItem, type ToolbarItemConfig } from 'nitro-ui-desktop'
+import { DesktopDialog, PopUpButton, SourceList, WindowToolbar, type MenuItem, type SourceListItem, type ToolbarItemConfig } from 'nitro-ui-desktop'
 import { View, type ViewRef } from 'nitro-ui-renderer'
-import { EffectView } from 'app-nookkit'
+import { EffectView, NookSystem } from 'app-nookkit'
 import type { Book, Library, Session } from '../data/types'
 import { abs, prefs } from '../platform'
 import { Icon } from './Cover'
@@ -90,7 +90,17 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
   const [filter, setFilter] = useState(() => prefs.get('filter', 'all'))
   const [layout, setLayout] = useState<'grid' | 'list'>(() => prefs.get('layout', 'grid'))
   const [query, setQuery] = useState('')
-  const search = useRef<SearchFieldHandle | null>(null)
+  // The page Search was opened from, so Back can return to it.
+  const [beforeSearch, setBeforeSearch] = useState<Section | null>(null)
+  // Opening Search while typing changes the toolbar's items, and the toolbar is rebuilt; the field
+  // is focused again after that so the next keystrokes land in it.
+  const refocusSearch = useRef(false)
+  useEffect(() => {
+    if (section === 'search' && refocusSearch.current) {
+      refocusSearch.current = false
+      NookSystem.focusToolbarSearch()
+    }
+  }, [section])
 
   const libraries = useResource(() => abs.libraries(server), [server])
   const playlists = useResource(() => abs.playlists(server), [server])
@@ -104,11 +114,18 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
   useEffect(() => { if (libraryId) prefs.set('library', libraryId) }, [libraryId])
 
   const go = (s: Section) => {
+    if (s === 'search' && section !== 'search') setBeforeSearch(section)
+    if (s !== 'search') { setBeforeSearch(null); setQuery('') }
     setSection(s)
     setStack([])
   }
   const push = (r: Route) => setStack((st) => [...st, r])
-  const back = () => setStack((st) => st.slice(0, -1))
+  // Back pops a drilled-in page, or leaves Search for the page it was opened from.
+  const canGoBack = stack.length > 0 || (section === 'search' && beforeSearch !== null)
+  const back = () => {
+    if (stack.length) setStack((st) => st.slice(0, -1))
+    else if (section === 'search' && beforeSearch) go(beforeSearch)
+  }
 
   const menu = (book: Book): MenuItem[] => {
     const d = downloads.byId[book.id]
@@ -142,8 +159,8 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
     togglePlay: player.toggle,
     skip: player.skip,
     chapter: player.chapter,
-    back: () => { if (stack.length) back() },
-    find: () => { search.current?.focus() },
+    back,
+    find: () => NookSystem.focusToolbarSearch(),
     section: (i) => { const s = sectionIds[i]; if (s) go(s) },
     showPlayer: () => { if (player.session) push({ kind: 'player' }) },
     miniPlayer: () => { if (player.session) openMiniPlayer() },
@@ -160,6 +177,7 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
     tab: (v) => { setTab(v); prefs.set('tab', v); if (!section.startsWith('library:')) go(`library:${libraryId}`) },
   }, {
     space: section !== 'search',
+    canGoBack,
     sections: ['Listen Now', 'Downloads', ...libs.map((l) => l.name)],
     layout, sort, filter, tab, rate: player.rate, playing: player.playing, hasSession: !!player.session,
   })
@@ -196,9 +214,10 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
 
   const toolbar = useMemo<ToolbarItemConfig[]>(() => {
     const list: ToolbarItemConfig[] = [
-      { id: 'back', kind: 'button', label: 'Back', symbolName: 'chevron.left', navigational: true, disabled: stack.length === 0, tooltip: 'Back' },
       { id: 'flex1', kind: 'flexibleSpace' },
     ]
+    // Shown only when there is somewhere to go back to, as in Music.
+    if (canGoBack) list.unshift({ id: 'back', kind: 'button', label: 'Back', symbolName: 'chevron.left', navigational: true, tooltip: 'Back' })
     if (inLibrary) {
       list.push({ id: 'tabs', kind: 'segmented', label: 'Browse', segments: TABS.map((x) => ({ id: x.id, label: x.label })), selectedSegmentIndex: TABS.findIndex((x) => x.id === tab) })
       list.push({ id: 'flex2', kind: 'flexibleSpace' })
@@ -211,8 +230,10 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
     if (player.session && top?.kind !== 'player') {
       list.push({ id: 'nowplaying', kind: 'button', label: 'Now Playing', symbolName: 'waveform', tooltip: 'Show Now Playing' })
     }
+    // Search sits at the far right, as in Music and Mail.
+    list.push({ id: 'search', kind: 'search', label: 'Search', placeholder: 'Search', searchValue: query, tooltip: 'Search the library' })
     return list
-  }, [stack.length, inLibrary, tab, layout, sort, filter, player.session, top?.kind])
+  }, [canGoBack, inLibrary, tab, layout, sort, filter, player.session, top?.kind, query])
 
   let page: React.ReactNode
   if (top?.kind === 'item') page = <DetailScreen key={top.id} id={top.id} nav={nav} />
@@ -244,24 +265,20 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
           setTab(v)
           prefs.set('tab', v)
         }}
+        onSearchChange={(_, v) => {
+          setQuery(v)
+          if (v && section !== 'search') { refocusSearch.current = true; go('search') }
+        }}
+        onSearchSubmit={(_, v) => {
+          setQuery(v)
+          if (v) go('search')
+        }}
         onMenuSelect={(id, value) => {
           if (id === 'sort') { setSort(value); prefs.set('sort', value) }
           if (id === 'filter') { setFilter(value); prefs.set('filter', value) }
         }}
       />
       <EffectView material="sidebar" layout={{ width: 230, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 6, gap: 8 }}>
-        <SearchField
-          ref={search}
-          value={query}
-          placeholder="Search"
-          accessibilityLabel="Search"
-          onValueChange={(v) => {
-            setQuery(v)
-            if (v && section !== 'search') go('search')
-          }}
-          onSubmit={(v) => { setQuery(v); go('search') }}
-          onCancel={() => setQuery('')}
-        />
         <SourceList
           items={items}
           selectedId={section === 'search' ? undefined : section.startsWith('library:') && tab !== 'books' ? `browse:${tab}` : section}

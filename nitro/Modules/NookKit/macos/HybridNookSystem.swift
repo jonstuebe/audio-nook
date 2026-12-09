@@ -133,6 +133,22 @@ extension HybridNookSystem {
   }
 }
 
+extension HybridNookSystem {
+  static func focusToolbarSearch() throws {
+    NookKitSupport.onMainThread {
+      let window = NSApp.keyWindow ?? NSApp.mainWindow
+      guard let window, let item = window.toolbar?.items.first(where: { $0 is NSSearchToolbarItem }) as? NSSearchToolbarItem else { return }
+      item.beginSearchInteraction()
+      // Put the caret after the text rather than selecting it, so typing carries on where it was
+      // (the toolbar is rebuilt when its items change mid-typing, e.g. as Search opens).
+      window.makeFirstResponder(item.searchField)
+      if let editor = item.searchField.currentEditor() {
+        editor.selectedRange = NSRange(location: (item.searchField.stringValue as NSString).length, length: 0)
+      }
+    }
+  }
+}
+
 private final class SubmenuTarget: NSObject {
   static let shared = SubmenuTarget()
   @objc func openSubmenu(_ sender: Any?) {}

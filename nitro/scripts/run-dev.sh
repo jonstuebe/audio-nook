@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 server="${1:-http://localhost:8081}"
 app="macos/build/debug/Audio Nook.app"
 
-bunx nitro-ui-macos build
+[ "${NOOK_SKIP_BUILD:-}" = 1 ] || bunx nitro-ui-macos build
 
 identity="${NOOK_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' | head -n 1)}"
 if [ -n "$identity" ]; then
@@ -24,4 +24,7 @@ else
 fi
 
 pkill -x AudioNook 2>/dev/null || true
-open -n "$app" --args -NitroUIDevServerURL "$server"
+# Launched directly, not through `open`, so the app's output (JS console included) lands in a log.
+log="macos/build/debug/AudioNook.log"
+nohup "$app/Contents/MacOS/AudioNook" -NitroUIDevServerURL "$server" > "$log" 2>&1 &
+echo "Launched; output in nitro/$log"
