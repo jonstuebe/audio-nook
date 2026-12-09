@@ -6,6 +6,7 @@
       "name": "audionook",
       "dependencies": {
         "app-nookaudio": "workspace:*",
+        "app-nookkit": "workspace:*",
         "nitro-mmkv": "0.3.0",
         "nitro-ui-cli": "0.3.0",
         "nitro-ui-core": "0.3.0",
@@ -28,6 +29,19 @@
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
       },
       "devDependencies": {
+        "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/NookKit": {
+      "name": "app-nookkit",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+        "nitro-ui-renderer": "0.3.0",
+        "react": "19.3.0",
+      },
+      "devDependencies": {
+        "@types/react": "19.3.0",
         "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
       },
     },
@@ -190,6 +204,8 @@
     "ansi-styles": ["ansi-styles@6.2.3", "", {}, "sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg=="],
 
     "app-nookaudio": ["app-nookaudio@workspace:Modules/NookAudio"],
+
+    "app-nookkit": ["app-nookkit@workspace:Modules/NookKit"],
 
     "balanced-match": ["balanced-match@4.0.4", "", {}, "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA=="],
 

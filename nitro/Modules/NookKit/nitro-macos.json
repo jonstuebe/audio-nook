@@ -1,0 +1,8 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "environment": "bare",
+  "cxxNamespace": ["app", "nookkit"],
+  "apple": { "moduleName": "NookKit" },
+  "android": { "namespace": ["app", "nookkit"], "cxxLibName": "NookKit" },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
+}
