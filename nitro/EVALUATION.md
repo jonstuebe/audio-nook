@@ -60,21 +60,21 @@ No Rust, no vendoring: everything comes from npm.
 | HTTP to the ABS server | `fetch` from `nitro-networking` (installed as a global by the runtime), `AbortController` | ✅ (no per-request timeout like Exact's `exactTimeout`) |
 | Keychain sign-in | `nitro-keychain` 0.1.0 compiles, but forces the data-protection keychain, which needs a team-signed `keychain-access-groups` entitlement; every call fails with errSecMissingEntitlement in a locally signed build | 🔧 three keychain calls in `NookAudio` (login keychain, like the Exact app); `store.ts` keeps a synchronous cache over one item |
 | Persisted UI state (sort, layout, volume, rate…) | `nitro-mmkv` (Application Support) | ✅ |
-| Sign-in form | `TextInput` (IME, undo, focus ring) or `SearchField`/`ComboBox`; `Button` | ✅ |
+| Sign-in form | `ComboBox` for the server and `Button`s are native; `TextInput` is an `NSTextView` with no secure mode, so the fields are `NSTextField`/`NSSecureTextField` from `NookKit`. The form is its own fixed-size window (`createDesktopWindow`) | 🔧 two thin wrappers |
 | Sidebar: sections, counts, icons, ↑/↓, type-to-select | `SourceList` (NSOutlineView source list: sections, SF Symbols, badges, nesting, context menus) | ✅ native, better than the drawn one in `app/sidebar.contract` |
 | Sidebar search field | `SearchField` above the `SourceList` | ✅ |
 | Folding sections | `SourceList` sections are always expanded; use parent rows with `expandedIds` | 🟡 |
 | Sidebar fold (⌃⌘S) and drag width | `createSplitNavigator` (NSSplitViewController) + toolbar `sidebarToggle` | 🟡 split navigator is a *navigation* router; a hand-built row with a fixed-width sidebar is simpler |
 | Now-playing card and account menu at the sidebar foot | Plain views under the `SourceList`; `PopUpButton` or `DesktopMenu.showContextMenu` | ✅ |
 | Toolbar: back, Books/Series/Authors/Collections, grid/list, sort, filter | `WindowToolbar` with `navigational` buttons, `segmented`, `menu` items (checkmarks) | ✅ native |
-| Cover grids, lists | `ScrollView` with wrapping flex rows, or virtualized `List`; remote covers through `ImageLoader(() => fetch(url).arrayBuffer())` | ✅ |
-| Hover state, Play button on cover hover, pointer cursor | `useDesktopInteraction` (`onHoverChange`, `cursor`) | ✅ |
+| Cover grids, lists | No `NSCollectionView` or `NSTableView`. Wrapping flex rows draw a grid, but with no selection, keyboard or AX roles | 🔧 `NookKit` `Grid` (`NSCollectionView`) and `Table` (`NSTableView`) |
+| Hover state, Play button on cover hover, pointer cursor | `useDesktopInteraction` (`onHoverChange`, `cursor`) for plain views; in the native grid, a tracking area in the cell | ✅ |
 | Context menus on books | `onSecondaryClick` + `DesktopMenu.showContextMenu` | ✅ |
 | Shelves (horizontal rows) | horizontal `ScrollView` | ✅ |
 | Item detail: gradient hero, About/More, Information grid, chapters | `View` linear-gradient backgrounds, `Text numberOfLines`, flex wrap | ✅ |
 | Now Playing backdrop from the cover colour | No image colour sampling API; `loadImage()` gives an `Image`, no pixel access shown | 🟡 use a blurred/dimmed cover or a fixed tint |
 | Scrubber with chapter ticks, drag and arrow keys | `Slider` (NSSlider, tick marks) or a drawn bar with `PanGestureRecognizer` | ✅ |
-| Volume, speed pill, ••• menu, chapters panel | `Slider`, `PopUpButton`/`DesktopMenu`, views | ✅ |
+| Volume, speed, ••• menu, chapters panel | `Slider`, `PopUpButton`, `DesktopMenu`; chapters in a `NookKit` table | ✅ |
 | **Audio playback / streaming** | Nothing in NitroUI | 🔧 `NookAudio` (AVPlayer over the session's track URLs) |
 | Progress sync, session sync/close | Plain `fetch` in `abs.ts` | ✅ |
 | **Offline downloads** (bytes straight to disk, cancel) | No filesystem or download module | 🔧 `NookAudio` (URLSession download-to-file, cancel, remove); index and progress queue in MMKV |
@@ -82,7 +82,7 @@ No Rust, no vendoring: everything comes from npm.
 | Keyboard shortcuts (space, ⌘←/→, ⌃⌘S, ⌘F…) | `DesktopMenu.setApplicationMenu` items with `shortcut` (menu accelerators), `onKeyDown` on focused views | ✅ |
 | Media keys / Now Playing in Control Centre | No API | 🔧 in `NookAudio` (`setNowPlaying`, MPRemoteCommandCenter play/pause/±30 s) |
 | Mini Player | `createDesktopWindow({ alwaysOnTop, width, height })` gives a second, small floating window with its own React tree | 🟡 the Exact app *shrinks the main window*; nitro-ui-desktop has no handle on the first window's frame, so the mini player is a separate window |
-| Light/dark | `useColorScheme()`, `Appearance`; native controls follow the system | ✅ |
+| Light/dark, accent colour | `useColorScheme()`, `Appearance`; native controls follow the system. Plain views need colours, and there is no API for AppKit's semantic colours | 🟡 `NookKit` reads `NSColor`'s semantic colours and reports accent and contrast changes |
 | Liquid Glass (macOS 26) | `nitro-ui-glass` (`NSGlassEffectView`) | ✅ optional |
 | Release build, .dmg, signing | `nitro-ui-macos package` | ✅ |
 | Tests | No UI test runner like Exact's contract tests; Bun tests for the data layer; agent-desktop for the window | 🟡 |
@@ -91,7 +91,9 @@ No Rust, no vendoring: everything comes from npm.
 
 1. **No audio and no file I/O in NitroUI** → an app-local native module (`Modules/NookAudio`) is
    required. It is small, macOS-only (`nitro-macos.json`), and fits the toolchain's documented path,
-   but it is Swift the team owns.
+   but it is Swift the team owns. A second one, `Modules/NookKit`, supplies what a native-looking
+   app needs and nitro-ui-desktop lacks: a table, a collection view, form text fields (plain and
+   secure), the sidebar material and the system's semantic colours.
 2. **Very young, lock-step versions.** Pinned to NitroUI 0.3.0 while 0.4.0 is out; an upgrade waits
    for a nitro-ui-macos release.
 3. **No handle on the main window's frame** → Mini Player as a separate floating window.
@@ -116,5 +118,42 @@ Found while building the app in `nitro/`, beyond the feature map above:
     here; run `bun run specs` in `Modules/NookAudio` first, then build.
 11. **⌥⌘M is taken.** AppKit adds Minimize All as the alternate of a `minimize` role item, and it
     wins over a custom item with the same shortcut, so the Mini Player is ⇧⌘M.
-12. **No secure text field.** `TextInput` has no secure mode; the password field masks its text in
-    `onBeforeTextChange` and keeps the real value in JS.
+12. **No secure text field.** `TextInput` has no secure mode. At first the password field masked
+    its text in `onBeforeTextChange`; it is now an `NSSecureTextField` from `NookKit` (see below).
+
+## The native pass
+
+A second pass replaced every hand-drawn lookalike with an AppKit control. Where nitro-ui-desktop
+had the control it is used as is (`SourceList`, `WindowToolbar` with segmented, menu and search
+items, `Button` with SF Symbols, `PopUpButton`, `ComboBox`, `Slider`, `ProgressIndicator`,
+`DesktopMenu`, `DesktopDialog` sheets, `createDesktopWindow`). Where it had none, `Modules/NookKit`
+wraps AppKit thinly: `NSTextField`/`NSSecureTextField`, `NSTableView`, `NSCollectionView`,
+`NSVisualEffectView` and `NSColor`'s semantic colours (the README lists each). In the accessibility
+tree every screen now shows AppKit roles (`AXTextField`, `AXSecureTextField`, `AXComboBox`,
+`AXButton`, `AXPopUpButton`, `AXMenuButton`, `AXSlider`, `AXProgressIndicator`, `AXTable`,
+`AXOutline`, `AXRadioGroup` segments, `AXSearchField`, `AXToolbar`), where before most controls
+were unnamed `AXButton`s or groups.
+
+What that pass taught about nitro-ui-desktop 0.0.4:
+
+13. **Nested submenus come out disabled.** A submenu's parent item has no action, and AppKit's
+    auto-enabling then disables it, so Playback ▸ Speed and View ▸ Sort By did nothing.
+    `NookSystem.enableSubmenus` gives each parent a target.
+14. **A bare Space shortcut doesn't reach the menu** while an `NSOutlineView` (the sidebar) has
+    focus; the outline takes it first. A local key monitor offers Space to the menu bar.
+15. **Changing the toolbar's set of items replaces every item**, so the search field loses focus
+    and the next keystrokes. Search opens on Return, and `focusToolbarSearch` refocuses the new
+    field once it is on screen.
+16. **`SourceList` can't show an empty selection** (`allowsEmptySelection = false`), so the Search
+    page keeps the page it was opened from selected, as Mail keeps its mailbox.
+17. **`PopUpButton` shrinks after a relayout**: measuring called `sizeToFit()` on the control.
+    Patched locally (`patches/`), one line.
+18. **AppKit adds Show Tab Bar and Show All Tabs** to the View menu unless automatic window
+    tabbing is turned off.
+19. **Ad hoc signing re-prompts the keychain** after each rebuild; `bun run macos:dev` signs Debug
+    builds with an Apple Development certificate so the saved sign-in stays readable.
+20. **The large titles, book facts and player labels stay NitroUI `Text`**, and the sidebar and
+    content are a hand-built row rather than an `NSSplitView`: NitroUI's layout positions child
+    views itself, which fights a split view, and its split navigator would mean rebuilding
+    navigation around its router. Text is drawn with the system font and semantic colours, so it
+    looks native, but it isn't an `NSTextField`.

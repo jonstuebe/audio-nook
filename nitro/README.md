@@ -65,12 +65,16 @@ bun run macos:build -- --release # Release: Hermes bytecode, no dev server
 bun run macos:package            # .dmg (signing and notarization are options of `package`)
 ```
 
-After changing `Modules/NookAudio/src/NookAudio.nitro.ts`, regenerate its bindings before
-building, since `prepare` doesn't pick spec changes up here:
+After changing a spec in `Modules/NookAudio/src` or `Modules/NookKit/src/specs`, regenerate that
+module's bindings before building, since `prepare` doesn't pick spec changes up here:
 
 ```sh
 cd nitro/Modules/NookAudio && bun run specs
+cd nitro/Modules/NookKit && bun run specs
 ```
+
+`patches/nitro-ui-desktop@0.0.4.patch` is applied by `bun install` (see
+[Patched dependency](#patched-dependency)).
 
 ## Test
 
@@ -92,14 +96,19 @@ There is no UI test runner like Exact's contract tests. The window was checked b
 | `src/data/text.ts` | HTML descriptions to text and paragraphs, from `app/text.ts` |
 | `src/data/store.ts` | The sign-in in the login keychain, with a synchronous face |
 | `src/platform.ts` | Where the data layer meets MMKV and NookAudio |
-| `src/ui/Main.tsx` | The window: sidebar (`SourceList`), toolbar (`WindowToolbar`), routing |
+| `src/ui/SignIn.tsx` | The sign-in window: its own small, fixed-size `NSWindow` |
+| `src/ui/Main.tsx` | The window: sidebar (`SourceList` on an `NSVisualEffectView`), toolbar (`WindowToolbar`), routing |
 | `src/ui/screens.tsx`, `Library.tsx` | Listen Now, library grid and list, series, authors, collections, playlists, search, downloads |
 | `src/ui/Detail.tsx` | A book's page |
 | `src/ui/player.tsx`, `NowPlaying.tsx` | The player state, session sync, and Now Playing |
 | `src/ui/MiniPlayer.tsx` | The floating Mini Player window |
 | `src/ui/downloads.tsx` | The download loop and the progress queue |
 | `src/ui/shortcuts.ts` | The menu bar and its shortcuts |
-| `Modules/NookAudio` | The app's native module (Swift, macOS only) |
+| `src/ui/theme.ts` | macOS's semantic colours, read from AppKit for light or dark |
+| `Modules/NookAudio` | Audio, downloads and the keychain (Swift, macOS only) |
+| `Modules/NookKit` | Thin AppKit wrappers nitro-ui-desktop lacks (Swift, macOS only) |
+| `patches/` | A local fix to nitro-ui-desktop, applied by `bun install` |
+| `docs/screenshots/` | The app in light and dark, before and after the native rework |
 | `test/` | Bun tests for the data layer |
 
 ## NookAudio, the native module
@@ -115,10 +124,43 @@ NitroUI has no audio player, file system, download-to-file or usable keychain, s
 | `unload()` | Stops and forgets the book |
 | `getState()` | `{ position, track, playing, buffering, ended, error }`, read four times a second |
 | `setNowPlaying(title, artist, duration)` | Control Center's Now Playing and the media keys (play/pause, ±30 s) |
-| `dataDirectory()` | The downloads folder under Application Support |
 | `download(job, url, headerNames, headerValues, to)` | URLSession download straight to a file; answers `{ status, bytes }` |
 | `cancelDownload(job)`, `removePath(path)` | Cancel a download; delete a file or folder |
 | `keychainGet/keychainSet/keychainDelete(service, account, …)` | A generic password in the login keychain |
+
+## NookKit, the AppKit wrappers
+
+nitro-ui-desktop covers most of AppKit, but not every control a native Mac app needs here.
+`Modules/NookKit` adds those as thin wrappers: each is the AppKit class with its standard look,
+keyboard handling and accessibility, configured from React.
+
+| Component or call | AppKit | Why nitro-ui-desktop's own didn't fit |
+| --- | --- | --- |
+| `TextField` (`secure`, `placeholder`, `onSubmit`) | `NSTextField`, `NSSecureTextField` | `TextInput` is an `NSTextView`: no secure mode, no bezel or placeholder of a form field, and AX role `AXTextArea` |
+| `Table` (text, cover image and progress columns; sorting headers off; alternating rows; double-click and Return; context menus; sizes to its rows when not scrolling) | `NSTableView` in an `NSScrollView` | There is no table view |
+| `Grid` (wrapping grid or one-row shelf; square or circular images; hover Play button; native selection; double-click and Return; context menus; covers loaded and cached natively) | `NSCollectionView` with a flow layout | There is no collection view; a drawn grid has no selection, keyboard focus or AX roles |
+| `EffectView` | `NSVisualEffectView` (sidebar material) | Only `nitro-ui-glass`, which is Liquid Glass, not the sidebar material |
+| `NookSystem.colors(dark)`, `setOnColorsChange` | `NSColor` semantic colours (`labelColor`, `controlAccentColor`, `windowBackgroundColor`…) | No way to read system colours or hear accent and contrast changes |
+| `NookSystem.setMainWindowVisible` | `NSWindow.orderOut`/`makeKeyAndOrderFront` on the host's main window | Signed out, only the sign-in window shows |
+| `NookSystem.enableSubmenus` | Gives submenu parents a target; turns off automatic window tabbing | nitro-ui-desktop's nested submenus come out disabled; AppKit adds Show Tab Bar to View |
+| `NookSystem.routeBareKeyEquivalents` | A local key monitor that offers Space to the menu bar | A focused `NSOutlineView` takes Space before the Play item sees it |
+| `NookSystem.focusToolbarSearch` | `NSSearchToolbarItem.beginSearchInteraction` | ⌘F, and keeping focus when the toolbar's items change |
+
+Every grid cell and table row is an accessibility element with a name, Press (open) and Show Menu
+(the context menu), so VoiceOver and agent-desktop can use them like the mouse.
+
+## Patched dependency
+
+`patches/nitro-ui-desktop@0.0.4.patch` changes one line in `PopUpButton`'s measuring: it measured
+by calling `sizeToFit()` on the control, which resized the control itself, and when its host's
+frame then stayed the same the control kept the shrunken width. The account pop-up at the foot of
+the sidebar shrank to fit "reader" each time the sidebar laid out again. The patch measures the cell
+instead. Drop it when nitro-ui-desktop fixes this upstream.
+
+## Screenshots
+
+`docs/screenshots/` has every screen in light and dark (`<screen>-light.png`, `<screen>-dark.png`),
+and `before/` has the same screens from the previous, hand-drawn version (commit 7e9675c).
 
 ## Keyboard
 
@@ -132,7 +174,7 @@ NitroUI has no audio player, file system, download-to-file or usable keychain, s
 | ⌘P | Show Now Playing |
 | ⌘[ | Back |
 | ⌘1… | Listen Now, Downloads, then each library |
-| ⌘F | Search |
+| ⌘F | Search (the toolbar field). Return opens the results; typing then refines them |
 | ⌃⌘1…4 | Books, Series, Authors, Collections (View menu) |
 | ⌥⌘1 / ⌥⌘2 | Library as Grid / as List |
 | ⇧⌘M | Mini Player (⌥⌘M, the Exact app's key, is AppKit's Minimize All here) |
