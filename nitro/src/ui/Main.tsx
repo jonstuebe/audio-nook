@@ -92,8 +92,8 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
   const [query, setQuery] = useState('')
   // The page Search was opened from, so Back can return to it.
   const [beforeSearch, setBeforeSearch] = useState<Section | null>(null)
-  // Opening Search while typing changes the toolbar's items, and the toolbar is rebuilt; the field
-  // is focused again after that so the next keystrokes land in it.
+  // Opening Search changes the toolbar's items, and the toolbar is rebuilt; the field is focused
+  // again after that so typing can carry on refining the results.
   const refocusSearch = useRef(false)
   useEffect(() => {
     if (section === 'search' && refocusSearch.current) {
@@ -265,13 +265,14 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
           setTab(v)
           prefs.set('tab', v)
         }}
+        // Results update as you type once Search is open. From any other page, Return opens it:
+        // opening it mid-word rebuilds the toolbar under the field and drops the next keystrokes.
         onSearchChange={(_, v) => {
           setQuery(v)
-          if (v && section !== 'search') { refocusSearch.current = true; go('search') }
         }}
         onSearchSubmit={(_, v) => {
           setQuery(v)
-          if (v) go('search')
+          if (v && section !== 'search') { refocusSearch.current = true; go('search') }
         }}
         onMenuSelect={(id, value) => {
           if (id === 'sort') { setSort(value); prefs.set('sort', value) }
@@ -281,7 +282,9 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
       <EffectView material="sidebar" layout={{ width: 230, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 6, gap: 8 }}>
         <SourceList
           items={items}
-          selectedId={section === 'search' ? undefined : section.startsWith('library:') && tab !== 'books' ? `browse:${tab}` : section}
+          // The source list can't show an empty selection, so Search keeps the page it was opened
+          // from selected, as Mail keeps its mailbox while searching.
+          selectedId={(() => { const s = section === 'search' ? beforeSearch ?? 'home' : section; return s.startsWith('library:') && tab !== 'books' ? `browse:${tab}` : s })()}
           onSelect={(id) => {
             if (id.startsWith('browse:')) {
               const v = id.slice(7) as LibraryTab
@@ -305,21 +308,25 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
   )
 }
 
+const ACCOUNT_LAYOUT = { width: 210 }
+
 /** The account at the sidebar's foot: a pull-down button naming the user, with Sign Out. */
 function AccountMenu({ username, server, onSignOut }: { username: string; server: string; onSignOut: () => void }) {
   const ref = useRef<ViewRef | null>(null)
   const host = server.replace(/^https?:\/\//, '')
+  // Kept stable across renders, so the menu isn't rebuilt each time the sidebar renders.
+  const options = useMemo(() => [
+    { id: 'server', label: host, symbolName: 'server.rack', disabled: true },
+    { id: 'sep', label: '', isSeparator: true },
+    { id: 'signout', label: 'Sign Out…', symbolName: 'rectangle.portrait.and.arrow.right' },
+  ], [host])
   return (
-    <View ref={ref} layout={{ width: 210 }}>
+    <View ref={ref} layout={ACCOUNT_LAYOUT}>
       <PopUpButton
         pullsDown
         placeholder={username}
-        layout={{ width: 210 }}
-        options={[
-          { id: 'server', label: host, symbolName: 'server.rack', disabled: true },
-          { id: 'sep', label: '', isSeparator: true },
-          { id: 'signout', label: 'Sign Out…', symbolName: 'rectangle.portrait.and.arrow.right' },
-        ]}
+        options={options}
+        layout={ACCOUNT_LAYOUT}
         tooltip={`${username} on ${host}`}
         accessibilityLabel="Account"
         onSelect={(id) => {

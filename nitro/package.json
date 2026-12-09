@@ -33,5 +33,8 @@
   "devDependencies": {
     "@types/react": "19.3.0",
     "typescript": "7.0.2"
+  },
+  "patchedDependencies": {
+    "nitro-ui-desktop@0.0.4": "patches/nitro-ui-desktop@0.0.4.patch"
   }
 }

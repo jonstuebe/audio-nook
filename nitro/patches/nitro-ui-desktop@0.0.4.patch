@@ -1,0 +1,16 @@
+diff --git a/macos/Controls/HybridDesktopPickers.swift b/macos/Controls/HybridDesktopPickers.swift
+index da2bed1583d2b1b0f87655af391873beaf11002d..7633ee9565cade306195ed7c3b89d668e5faaa7c 100644
+--- a/macos/Controls/HybridDesktopPickers.swift
++++ b/macos/Controls/HybridDesktopPickers.swift
+@@ -86,8 +86,9 @@ final class HybridDesktopPopUpButton: HybridNativeDesktopPopUpButtonSpec {
+     self.popUp = control
+     self.view = DesktopControlHostView(control: control)
+     self.layoutNode = DesktopControlHelpers.makeMeasuredLayoutNode {
+-      control.sizeToFit()
+-      let fit = control.fittingSize
++      // Measure the cell rather than calling sizeToFit(): that resizes the control itself, and
++      // when the host's frame then stays the same the control keeps the shrunken width.
++      let fit = control.cell?.cellSize ?? control.fittingSize
+       return CGSize(width: Swift.max(fit.width, 64), height: Swift.max(fit.height, 22))
+     }
+     try super.init()

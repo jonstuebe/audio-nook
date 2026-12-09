@@ -135,18 +135,26 @@ extension HybridNookSystem {
 
 extension HybridNookSystem {
   static func focusToolbarSearch() throws {
-    NookKitSupport.onMainThread {
-      let window = NSApp.keyWindow ?? NSApp.mainWindow
-      guard let window, let item = window.toolbar?.items.first(where: { $0 is NSSearchToolbarItem }) as? NSSearchToolbarItem else { return }
-      item.beginSearchInteraction()
-      // Put the caret after the text rather than selecting it, so typing carries on where it was
-      // (the toolbar is rebuilt when its items change mid-typing, e.g. as Search opens).
-      window.makeFirstResponder(item.searchField)
-      if let editor = item.searchField.currentEditor() {
-        editor.selectedRange = NSRange(location: (item.searchField.stringValue as NSString).length, length: 0)
-      }
+    DispatchQueue.main.async { focusSearch(attempt: 0) }
+  }
+
+  /// React commits before the toolbar applies new items, and a change of items replaces every
+  /// item, so this waits until the search field on screen is the current item's, then focuses it.
+  private static func focusSearch(attempt: Int) {
+    let window = NSApp.keyWindow ?? NSApp.mainWindow
+    let item = window?.toolbar?.items.first(where: { $0 is NSSearchToolbarItem }) as? NSSearchToolbarItem
+    guard let window, let item, item.searchField.window === window else {
+      if attempt < 20 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focusSearch(attempt: attempt + 1) } }
+      return
+    }
+    item.beginSearchInteraction()
+    // Put the caret after the text rather than selecting it, so typing carries on where it was.
+    window.makeFirstResponder(item.searchField)
+    if let editor = item.searchField.currentEditor() {
+      editor.selectedRange = NSRange(location: (item.searchField.stringValue as NSString).length, length: 0)
     }
   }
+
 }
 
 private final class SubmenuTarget: NSObject {
