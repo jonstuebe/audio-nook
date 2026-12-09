@@ -234,6 +234,7 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
             setQuery(v)
             if (v && section !== 'search') go('search')
           }}
+          onSubmit={(v) => { setQuery(v); go('search') }}
           onCancel={() => setQuery('')}
         />
         <SourceList
