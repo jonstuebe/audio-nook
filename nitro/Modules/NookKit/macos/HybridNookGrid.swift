@@ -147,7 +147,15 @@ final class NookGridItemView: NSView {
     caption.frame = NSRect(x: 0, y: 0, width: w, height: 16)
     y += m.captionHeight
     let image = NSRect(x: 0, y: y, width: w, height: m.imageHeight)
-    imageWell.frame = image
+    // A cover that isn't square sits on the square's bottom edge at its own shape, as in Books,
+    // so its shadow and corners follow the artwork instead of an empty grey frame.
+    var well = image
+    if !circle, let size = imageView.image?.size, size.width > 0, size.height > 0 {
+      let scale = min(image.width / size.width, image.height / size.height)
+      let fit = NSSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+      well = NSRect(x: image.midX - fit.width / 2, y: image.maxY - fit.height, width: fit.width, height: fit.height)
+    }
+    imageWell.frame = well
     imageView.frame = imageWell.bounds
     if circle {
       // A person without a photo: their initials, large, as Contacts shows them.
@@ -165,9 +173,9 @@ final class NookGridItemView: NSView {
     imageView.layer?.cornerRadius = radius
     imageWell.layer?.cornerRadius = radius
     imageWell.layer?.shadowPath = CGPath(roundedRect: imageWell.bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
-    selection.frame = image.insetBy(dx: -5, dy: -5)
+    selection.frame = well.insetBy(dx: -5, dy: -5)
     selection.layer?.cornerRadius = circle ? selection.frame.height / 2 : 9
-    play.frame = NSRect(x: image.minX + 8, y: image.maxY - 40, width: 32, height: 32)
+    play.frame = NSRect(x: well.minX + 8, y: well.maxY - 40, width: 32, height: 32)
     y = image.maxY + 8
     let align: NSTextAlignment = circle ? .center : .left
     // The title's frame hugs its text (plus the selection pill's padding), so centre the text in
@@ -419,6 +427,7 @@ final class HybridNookGrid: HybridNookGridSpec {
         v.imageView.image = image
         v.placeholder.isHidden = image != nil
         if image == nil { v.placeholder.stringValue = placeholderText }
+        v.needsLayout = true
       }
     } else {
       v.imageView.identifier = NSUserInterfaceItemIdentifier(model.image)
