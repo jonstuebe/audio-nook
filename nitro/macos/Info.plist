@@ -26,6 +26,12 @@
   <string>13.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <!-- An Audiobookshelf server is often plain http on the local network (and the mock server is). -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoads</key>
+    <true/>
+  </dict>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
 </dict>

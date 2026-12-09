@@ -1,0 +1,53 @@
+import { iOS, type HybridObject } from 'nitro-core'
+
+export * from '#nitro/NookAudio'
+
+/** Where the player is, read by the app a few times a second. */
+export interface NookPlayerState {
+  /** Seconds into the whole book (the track's start offset plus the time in the track). */
+  position: number
+  /** The track playing, an index into the urls given to `load`. */
+  track: number
+  playing: boolean
+  /** Waiting for audio to arrive while asked to play. */
+  buffering: boolean
+  /** The last track played to its end. */
+  ended: boolean
+  /** Why the current track can't play (a failed load), or ''. */
+  error: string
+}
+
+export interface NookDownloadResult {
+  /** The HTTP status the server answered. */
+  status: number
+  /** Bytes written to the file. */
+  bytes: number
+}
+
+// macOS only: this module ships `nitro-macos.json`, so `nitro-ui prepare` never links it on iOS or
+// Android. Nitrogen's Apple platform is spelled `iOS` in specs.
+@iOS({ language: 'swift', implementation: { className: 'HybridNookAudio' } })
+export declare class NookAudio extends HybridObject {
+  /** Loads a book as consecutive tracks (`offsets[i]` is where track i starts in the book), paused at `startAt`. */
+  static load(urls: string[], offsets: number[], startAt: number): void
+  static play(): void
+  static pause(): void
+  /** Seeks to seconds into the whole book, switching track when needed. */
+  static seek(position: number): void
+  static setRate(rate: number): void
+  /** 0 to 1. */
+  static setVolume(volume: number): void
+  static unload(): void
+  static getState(): NookPlayerState
+  /** Fills Control Center's Now Playing and answers the media keys (play, pause, skip ±30 s). */
+  static setNowPlaying(title: string, artist: string, duration: number): void
+
+  /** An absolute directory for downloads, under Application Support, created if missing. */
+  static dataDirectory(): string
+  /** Fetches `url` into the file `to` (parent directories created, an old file replaced). */
+  static download(job: string, url: string, headerNames: string[], headerValues: string[], to: string): Promise<NookDownloadResult>
+  /** Cancels a download started with this `job`; its promise rejects. */
+  static cancelDownload(job: string): void
+  /** Deletes a file or a directory and what is in it; nothing when it is missing. */
+  static removePath(path: string): Promise<void>
+}
