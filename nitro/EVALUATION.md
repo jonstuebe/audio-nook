@@ -58,7 +58,7 @@ No Rust, no vendoring: everything comes from npm.
 | Audio Nook feature | nitro-ui-macos / NitroUI | Fit |
 | --- | --- | --- |
 | HTTP to the ABS server | `fetch` from `nitro-networking` (installed as a global by the runtime), `AbortController` | ✅ (no per-request timeout like Exact's `exactTimeout`) |
-| Keychain sign-in | `nitro-keychain` 0.1.0, listed by nitro-ui-macos as "compiles and links" | ✅ async API; `store.ts` keeps a synchronous cache over one Keychain item |
+| Keychain sign-in | `nitro-keychain` 0.1.0 compiles, but forces the data-protection keychain, which needs a team-signed `keychain-access-groups` entitlement; every call fails with errSecMissingEntitlement in a locally signed build | 🔧 three keychain calls in `NookAudio` (login keychain, like the Exact app); `store.ts` keeps a synchronous cache over one item |
 | Persisted UI state (sort, layout, volume, rate…) | `nitro-mmkv` (Application Support) | ✅ |
 | Sign-in form | `TextInput` (IME, undo, focus ring) or `SearchField`/`ComboBox`; `Button` | ✅ |
 | Sidebar: sections, counts, icons, ↑/↓, type-to-select | `SourceList` (NSOutlineView source list: sections, SF Symbols, badges, nesting, context menus) | ✅ native, better than the drawn one in `app/sidebar.contract` |
@@ -80,7 +80,7 @@ No Rust, no vendoring: everything comes from npm.
 | **Offline downloads** (bytes straight to disk, cancel) | No filesystem or download module | 🔧 `NookAudio` (URLSession download-to-file, cancel, remove); index and progress queue in MMKV |
 | Playing downloaded files | AVPlayer with `file://` URLs | 🔧 same module |
 | Keyboard shortcuts (space, ⌘←/→, ⌃⌘S, ⌘F…) | `DesktopMenu.setApplicationMenu` items with `shortcut` (menu accelerators), `onKeyDown` on focused views | ✅ |
-| Media keys / Now Playing in Control Centre | No API | 🔧 could go in `NookAudio` (MPRemoteCommandCenter); not done |
+| Media keys / Now Playing in Control Centre | No API | 🔧 in `NookAudio` (`setNowPlaying`, MPRemoteCommandCenter play/pause/±30 s) |
 | Mini Player | `createDesktopWindow({ alwaysOnTop, width, height })` gives a second, small floating window with its own React tree | 🟡 the Exact app *shrinks the main window*; nitro-ui-desktop has no handle on the first window's frame, so the mini player is a separate window |
 | Light/dark | `useColorScheme()`, `Appearance`; native controls follow the system | ✅ |
 | Liquid Glass (macOS 26) | `nitro-ui-glass` (`NSGlassEffectView`) | ✅ optional |
@@ -98,3 +98,23 @@ No Rust, no vendoring: everything comes from npm.
 4. **No image colour sampling** → the player's cover-coloured backdrop is approximated.
 5. **No UI test harness** comparable to Exact's `*.test.contract` files.
 6. Bun ≥ 1.4.4 vs the repo's 1.4.2 pin (solved per-directory with `nitro/mise.toml`).
+
+## What building it taught (added after the port)
+
+Found while building the app in `nitro/`, beyond the feature map above:
+
+7. **Plain views have no accessibility props.** `View` takes no `accessibilityLabel` or role, so a
+   drawn icon button (play, skip, speed) is invisible to VoiceOver and to UI automation. Text and
+   AppKit controls are exposed, and a view with a tap recognizer shows up as a button named by its
+   text, which is enough for the cards and rows. Icon-only buttons would need `Button` from
+   nitro-ui-desktop or a native view.
+8. **`ScrollView` ignores `style.background`.** Wrap it in a `View` that carries the background,
+   or the window shows white behind dark-mode text.
+9. **The React Compiler is on by default** and emits `Symbol.for(...)` in every component module,
+   so a component named `Symbol` breaks with "undefined is not a function". Name it something else.
+10. **Changing a local module's spec doesn't regenerate its bindings** through `prepare` or `build`
+    here; run `bun run specs` in `Modules/NookAudio` first, then build.
+11. **⌥⌘M is taken.** AppKit adds Minimize All as the alternate of a `minimize` role item, and it
+    wins over a custom item with the same shortcut, so the Mini Player is ⇧⌘M.
+12. **No secure text field.** `TextInput` has no secure mode; the password field masks its text in
+    `onBeforeTextChange` and keeps the real value in JS.
