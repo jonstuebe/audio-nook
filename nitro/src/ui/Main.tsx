@@ -79,7 +79,11 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
   const player = usePlayer()
   const downloads = useDownloads()
   const server = session.server
-  const [section, setSection] = useState<Section>(() => prefs.get<Section>('section', 'home'))
+  // Reopen on the page last shown, except Search: its query isn't kept, so it would open empty.
+  const [section, setSection] = useState<Section>(() => {
+    const saved = prefs.get<Section>('section', 'home')
+    return saved === 'search' ? 'home' : saved
+  })
   const [stack, setStack] = useState<Route[]>([])
   const [tab, setTab] = useState<LibraryTab>(() => prefs.get('tab', 'books'))
   const [sort, setSort] = useState(() => prefs.get('sort', 'title'))
@@ -199,7 +203,7 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
       list.push({ id: 'tabs', kind: 'segmented', label: 'Browse', segments: TABS.map((x) => ({ id: x.id, label: x.label })), selectedSegmentIndex: TABS.findIndex((x) => x.id === tab) })
       list.push({ id: 'flex2', kind: 'flexibleSpace' })
       if (tab === 'books') {
-        list.push({ id: 'layout', kind: 'segmented', label: 'View', segments: [{ id: 'grid', symbolName: 'square.grid.2x2', tooltip: 'as Grid' }, { id: 'list', symbolName: 'list.bullet', tooltip: 'as List' }], selectedSegmentIndex: layout === 'list' ? 1 : 0 })
+        list.push({ id: 'layout', kind: 'segmented', label: 'View', segments: [{ id: 'Grid', symbolName: 'square.grid.2x2', tooltip: 'as Grid' }, { id: 'List', symbolName: 'list.bullet', tooltip: 'as List' }], selectedSegmentIndex: layout === 'list' ? 1 : 0 })
         list.push({ id: 'sort', kind: 'menu', label: 'Sort', symbolName: 'arrow.up.arrow.down', menuItems: SORTS, selectedMenuItemId: sort })
         list.push({ id: 'filter', kind: 'menu', label: 'Filter', symbolName: filter === 'all' ? 'line.3.horizontal.decrease' : 'line.3.horizontal.decrease.circle.fill', menuItems: FILTERS, selectedMenuItemId: filter })
       }
@@ -289,10 +293,11 @@ function AccountMenu({ username, server, onSignOut }: { username: string; server
   const ref = useRef<ViewRef | null>(null)
   const host = server.replace(/^https?:\/\//, '')
   return (
-    <View ref={ref}>
+    <View ref={ref} layout={{ alignItems: 'stretch' }}>
       <PopUpButton
         pullsDown
         placeholder={username}
+        layout={{ alignSelf: 'stretch' }}
         options={[
           { id: 'server', label: host, symbolName: 'server.rack', disabled: true },
           { id: 'sep', label: '', isSeparator: true },

@@ -2,6 +2,7 @@
 // one downloading on a track at a time, and the progress queue sent again every 30 s.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { DownloadInfo } from '../data/types'
+import { DesktopApp, isMacOS } from 'nitro-ui-desktop'
 import { abs } from '../platform'
 
 export type DownloadsApi = {
@@ -35,6 +36,13 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
   useEffect(() => { void refresh() }, [refresh])
 
   const active = list.find((d) => d.state === 'downloading')?.id ?? ''
+  // The Dock icon's badge counts the books still downloading, as Mail counts unread mail.
+  const inFlight = list.filter((d) => d.state === 'downloading').length
+  useEffect(() => {
+    if (!isMacOS()) return
+    DesktopApp.setDockBadge(inFlight > 0 ? String(inFlight) : '')
+    return () => DesktopApp.setDockBadge('')
+  }, [inFlight])
   useEffect(() => {
     if (!active) return
     let stopped = false

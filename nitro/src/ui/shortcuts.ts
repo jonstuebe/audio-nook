@@ -4,7 +4,7 @@
 // in Window. Space plays and pauses except on the Search page, where a bare Space belongs to the
 // field.
 import { useEffect, useRef } from 'react'
-import { DesktopMenu, type MenuItem } from 'nitro-ui-desktop'
+import { DesktopMenu, isMacOS, type MenuItem } from 'nitro-ui-desktop'
 
 export type LibraryTabId = 'books' | 'series' | 'authors' | 'collections'
 
@@ -123,7 +123,25 @@ export function useShortcuts(commands: Commands, s: MenuState) {
     } catch (e) {
       console.warn('[menu] could not set the menu bar', e)
     }
+    // The Dock icon's menu: the playback controls, while a book is loaded.
+    if (isMacOS()) {
+      try {
+        if (s.hasSession) {
+          DesktopMenu.setDockMenu([
+            { id: 'dock-play', label: s.playing ? 'Pause' : 'Play', onClick: () => c().togglePlay() },
+            { id: 'dock-back', label: 'Skip Back 15 Seconds', onClick: () => c().skip(-15) },
+            { id: 'dock-fwd', label: 'Skip Forward 30 Seconds', onClick: () => c().skip(30) },
+            { type: 'separator' },
+            { id: 'dock-mini', label: 'Mini Player', onClick: () => c().miniPlayer() },
+          ])
+        } else {
+          DesktopMenu.clearDockMenu()
+        }
+      } catch (e) {
+        console.warn('[menu] could not set the Dock menu', e)
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
-  useEffect(() => () => DesktopMenu.resetApplicationMenu(), [])
+  useEffect(() => () => { DesktopMenu.resetApplicationMenu(); if (isMacOS()) DesktopMenu.clearDockMenu() }, [])
 }

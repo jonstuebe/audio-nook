@@ -1,13 +1,13 @@
 // The pages the sidebar chooses and the group pages a card pushes (app.contract's tab and route
 // bodies): Listen Now's shelves, a library's books, series, authors and collections, search,
 // downloads, playlists, and an author's, series' or collection's books.
-import { useState } from 'react'
-import { Button, DesktopMenu, type MenuItem } from 'nitro-ui-desktop'
-import { Image, Text, View } from 'nitro-ui-renderer'
+import { useRef, useState } from 'react'
+import { Button, DesktopDialog, DesktopMenu, DesktopShell, type MenuItem } from 'nitro-ui-desktop'
+import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { Table } from 'app-nookkit'
 import type { Book, Home } from '../data/types'
 import { paragraphs } from '../data/text'
-import { abs } from '../platform'
+import { abs, downloadFolder } from '../platform'
 import { Cover, imageFor } from './Cover'
 import { booksText, lengthText, percentText, sizeText } from './format'
 import { useResource, type Resource } from './hooks'
@@ -106,7 +106,7 @@ export function AuthorsScreen({ nav, title }: { nav: Nav; title: string }) {
 export function CollectionsScreen({ nav, title }: { nav: Nav; title: string }) {
   const r = useResource(() => abs.collections(nav.server, nav.libraryId), [nav.server, nav.libraryId])
   return (
-    <FillPage header={<PageTitle title="Collections" subtitle={r.data ? `${r.data.length} collections in ${title}` : ''} />}>
+    <FillPage header={<PageTitle title="Collections" subtitle={r.data ? `${r.data.length} ${r.data.length === 1 ? 'collection' : 'collections'} in ${title}` : ''} />}>
       <Loading r={r}>{(list) => list.length ? <GroupGrid cards={list} label="Collections" onOpen={(id) => nav.push({ kind: 'collection', id })} /> : <Message text="No collections in this library." />}</Loading>
     </FillPage>
   )
@@ -133,7 +133,7 @@ function GroupHeader({ title, kind, facts, description, image, covers }: { title
         {paras.length ? (
           <View layout={{ gap: 4, marginTop: 6, maxWidth: 620, alignItems: 'flex-start' }}>
             {(open ? paras : paras.slice(0, 1)).map((p, i) => <Text key={i} fontSize={13} color={t.label} numberOfLines={open ? 0 : 2}>{p}</Text>)}
-            <Button title={open ? 'Less' : 'More'} variant="inline" size="small" onPress={() => setOpen((o) => !o)} />
+            {paras.length > 1 || paras[0]!.length > 160 ? <Button title={open ? 'Less' : 'More'} variant="inline" size="small" onPress={() => setOpen((o) => !o)} /> : null}
           </View>
         ) : null}
       </View>
@@ -227,7 +227,7 @@ const DOWNLOAD_COLUMNS = [
   { id: 'title', title: 'Title', width: 240, grows: true },
   { id: 'author', title: 'Author', width: 160, secondary: true },
   { id: 'status', title: 'Status', width: 220, secondary: true },
-  { id: 'progress', title: '', width: 70, kind: 'progress' },
+  { id: 'progress', title: 'Progress', width: 80, kind: 'progress' },
   { id: 'size', title: 'Size', width: 80, align: 'right', numeric: true, secondary: true },
 ]
 
@@ -239,6 +239,23 @@ export function DownloadsScreen({ nav }: { nav: Nav }) {
   const chosen = dl.list.find((d) => d.id === selected)
   const status = (d: (typeof dl.list)[number]) =>
     d.state === 'downloading' ? `Downloading… ${percentText(d.progress)} (${d.tracksDone} of ${d.tracksTotal})` : d.state === 'failed' ? d.error || 'Failed' : `${percentText(d.listened)} listened`
+  const page = useRef<ViewRef | null>(null)
+  const reveal = (id: string) => {
+    try { DesktopShell.revealInFileManager(downloadFolder(id)) } catch (e) { console.warn('[downloads] could not show in Finder', e) }
+  }
+  // Removing a finished download deletes its files, so ask first, as a sheet on the main window.
+  const remove = (id: string) => {
+    const d = dl.list.find((x) => x.id === id)
+    if (!d) return
+    if (d.state === 'downloading') { void dl.remove(id); return }
+    void DesktopDialog.showMessageBox({
+      title: `Remove the download of “${d.title}”?`,
+      message: `${d.bytes ? sizeText(d.bytes) : 'Its files'} will be deleted from this Mac. You can still stream it from the server.`,
+      style: 'warning',
+      buttons: ['Remove', 'Cancel'],
+      parentView: page.current ?? undefined,
+    }).then((r) => { if (r.buttonIndex === 0) void dl.remove(id) })
+  }
   const menuFor = (id: string): MenuItem[] => {
     const d = dl.list.find((x) => x.id === id)
     if (!d) return []
@@ -247,7 +264,8 @@ export function DownloadsScreen({ nav }: { nav: Nav }) {
       { id: 'detail', label: 'Show Details', onClick: () => nav.actions.open(d.id) },
       { type: 'separator' },
       ...(d.state === 'failed' ? [{ id: 'retry', label: 'Retry Download', onClick: () => void dl.start(d.id) }] : []),
-      { id: 'remove', label: d.state === 'downloading' ? 'Cancel Download' : 'Remove Download', onClick: () => void dl.remove(d.id) },
+      ...(d.state === 'done' ? [{ id: 'finder', label: 'Show in Finder', onClick: () => reveal(d.id) }] : []),
+      { id: 'remove', label: d.state === 'downloading' ? 'Cancel Download' : 'Remove Download…', onClick: () => remove(d.id) },
     ]
   }
   return (
@@ -260,7 +278,7 @@ export function DownloadsScreen({ nav }: { nav: Nav }) {
       {dl.list.length === 0 ? (
         <Message text="Books you download play without a connection. Right-click a book and choose Download." />
       ) : (
-        <View layout={{ flex: 1 }}>
+        <View ref={page} layout={{ flex: 1 }}>
           <Table
             columns={DOWNLOAD_COLUMNS}
             rows={dl.list.map((d) => ({
@@ -279,7 +297,8 @@ export function DownloadsScreen({ nav }: { nav: Nav }) {
           <View layout={{ flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 10, justifyContent: 'flex-end' }}>
             <Button title="Play" disabled={chosen?.state !== 'done'} onPress={() => chosen && nav.actions.play(chosen.id)} />
             {chosen?.state === 'failed' ? <Button title="Retry" onPress={() => void dl.start(chosen.id)} /> : null}
-            <Button title={chosen?.state === 'downloading' ? 'Cancel Download' : 'Remove Download'} disabled={!chosen} onPress={() => chosen && void dl.remove(chosen.id)} />
+            <Button title="Show in Finder" disabled={chosen?.state !== 'done'} onPress={() => chosen && reveal(chosen.id)} />
+            <Button title={chosen?.state === 'downloading' ? 'Cancel Download' : 'Remove Download…'} disabled={!chosen} onPress={() => chosen && remove(chosen.id)} />
           </View>
         </View>
       )}

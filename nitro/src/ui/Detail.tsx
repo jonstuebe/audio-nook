@@ -103,7 +103,7 @@ export function DetailScreen({ id, nav }: { id: string; nav: Nav }) {
         <Section t={t} title="About">
           <View layout={{ gap: 6, maxWidth: 640, alignItems: 'flex-start' }}>
             {(about ? paras : paras.slice(0, 1)).map((p, i) => <Text key={i} fontSize={13} color={t.label} numberOfLines={about ? 0 : 4}>{p}</Text>)}
-            <Button title={about ? 'Less' : 'More'} variant="inline" size="small" onPress={() => setAbout((a) => !a)} />
+            {paras.length > 1 || paras[0]!.length > 360 ? <Button title={about ? 'Less' : 'More'} variant="inline" size="small" onPress={() => setAbout((a) => !a)} /> : null}
           </View>
         </Section>
       ) : null}

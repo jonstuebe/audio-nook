@@ -11,9 +11,43 @@ final class NookPassThroughScrollView: NSScrollView {
   }
 }
 
+/// A row that accessibility clients can open (Press, as double-click does) and right-click
+/// (Show Menu), so VoiceOver users reach the same commands.
+final class NookTableRowView: NSTableRowView {
+  private var table: NookTableView? {
+    var v: NSView? = superview
+    while let s = v, !(s is NookTableView) { v = s.superview }
+    return v as? NookTableView
+  }
+  private var row: Int { table?.row(for: self) ?? -1 }
+
+  override func accessibilityPerformPress() -> Bool {
+    guard let table, row >= 0 else { return false }
+    let row = self.row
+    DispatchQueue.main.async { table.onActivateRow?(row) }
+    return true
+  }
+
+  override func accessibilityPerformShowMenu() -> Bool {
+    guard let table, row >= 0 else { return false }
+    if !table.selectedRowIndexes.contains(row) {
+      table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+    }
+    let row = self.row, point = NSPoint(x: frame.minX + 20, y: frame.midY)
+    DispatchQueue.main.async { table.onMenu?(row, point) }
+    return true
+  }
+
+  override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+    if selector == #selector(accessibilityPerformShowMenu) || selector == #selector(accessibilityPerformPress) { return true }
+    return super.isAccessibilitySelectorAllowed(selector)
+  }
+}
+
 final class NookTableView: NSTableView {
   var onMenu: ((Int, NSPoint) -> Void)?
   var onReturn: (() -> Void)?
+  var onActivateRow: ((Int) -> Void)?
 
   override func menu(for event: NSEvent) -> NSMenu? {
     let point = convert(event.locationInWindow, from: nil)
@@ -42,6 +76,8 @@ private final class TableProxy: NSObject, NSTableViewDataSource, NSTableViewDele
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) { owner?.selectionChanged() }
+
+  func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { NookTableRowView() }
 }
 
 /// NSTableView with text, image and progress columns, inside an NSScrollView.
@@ -128,6 +164,7 @@ final class HybridNookTable: HybridNookTableSpec {
     table.target = actionProxy
     table.doubleAction = #selector(NookActionProxy.handleAction(_:))
     table.onReturn = { [weak self] in self?.activate(row: self?.table.selectedRow ?? -1) }
+    table.onActivateRow = { [weak self] row in self?.activate(row: row) }
     table.onMenu = { [weak self] row, point in
       guard let self, row < self.rows.count else { return }
       let local = self.view.convert(point, from: self.table)
@@ -265,6 +302,7 @@ final class HybridNookTable: HybridNookTableSpec {
       withExtendedLifetime((proxy, actionProxy)) {
         table.onMenu = nil
         table.onReturn = nil
+        table.onActivateRow = nil
         table.dataSource = nil
         table.delegate = nil
         table.target = nil

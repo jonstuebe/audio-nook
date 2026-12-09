@@ -41,6 +41,45 @@ final class NookGridItemView: NSView {
 
   override var isFlipped: Bool { true }
 
+  // VoiceOver (and other accessibility clients) open a cover with Press, as double-click or
+  // Return do, show its menu with Show Menu, and play it with a custom Play action.
+  private func locate() -> (NookGridView, IndexPath)? {
+    var v: NSView? = superview
+    while let s = v, !(s is NookGridView) { v = s.superview }
+    guard let grid = v as? NookGridView,
+          let item = grid.visibleItems().first(where: { $0.view === self }),
+          let path = grid.indexPath(for: item) else { return nil }
+    return (grid, path)
+  }
+
+  override func accessibilityPerformPress() -> Bool {
+    guard let (grid, path) = locate() else { return false }
+    grid.onActivate?(path)
+    return true
+  }
+
+  override func accessibilityPerformShowMenu() -> Bool {
+    guard let (grid, path) = locate() else { return false }
+    if !grid.selectionIndexPaths.contains(path) {
+      grid.deselectAll(nil)
+      grid.selectItems(at: [path], scrollPosition: [])
+      grid.delegate?.collectionView?(grid, didSelectItemsAt: [path])
+    }
+    // The menu runs its own tracking loop; open it after this accessibility call returns.
+    let point = grid.convert(NSPoint(x: bounds.midX, y: bounds.midY), from: self)
+    DispatchQueue.main.async { grid.onMenu?(path, point) }
+    return true
+  }
+
+  override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+    guard playable else { return nil }
+    return [NSAccessibilityCustomAction(name: "Play") { [weak self] in
+      guard let self else { return false }
+      self.play.performClick(nil)
+      return true
+    }]
+  }
+
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     wantsLayer = true
@@ -110,7 +149,18 @@ final class NookGridItemView: NSView {
     let image = NSRect(x: 0, y: y, width: w, height: m.imageHeight)
     imageWell.frame = image
     imageView.frame = imageWell.bounds
-    placeholder.frame = imageWell.bounds.insetBy(dx: 8, dy: m.imageHeight / 2 - 24)
+    if circle {
+      // A person without a photo: their initials, large, as Contacts shows them.
+      let size = (m.imageHeight * 0.34).rounded()
+      placeholder.font = .systemFont(ofSize: size, weight: .medium)
+      placeholder.maximumNumberOfLines = 1
+      let h = ceil(size * 1.25)
+      placeholder.frame = NSRect(x: 0, y: (imageWell.bounds.height - h) / 2, width: imageWell.bounds.width, height: h)
+    } else {
+      placeholder.font = .systemFont(ofSize: 12)
+      placeholder.maximumNumberOfLines = 3
+      placeholder.frame = imageWell.bounds.insetBy(dx: 8, dy: m.imageHeight / 2 - 24)
+    }
     let radius = circle ? m.imageHeight / 2 : 6
     imageView.layer?.cornerRadius = radius
     imageWell.layer?.cornerRadius = radius
@@ -120,7 +170,9 @@ final class NookGridItemView: NSView {
     play.frame = NSRect(x: image.minX + 8, y: image.maxY - 40, width: 32, height: 32)
     y = image.maxY + 8
     let align: NSTextAlignment = circle ? .center : .left
-    title.alignment = align
+    // The title's frame hugs its text (plus the selection pill's padding), so centre the text in
+    // it: the text then starts where the subtitle's does.
+    title.alignment = .center
     subtitle.alignment = align
     let titleWidth = min(w, ceil(title.intrinsicContentSize.width) + 8)
     title.frame = NSRect(x: circle ? (w - titleWidth) / 2 : -4, y: y, width: titleWidth, height: 17)
@@ -345,7 +397,8 @@ final class HybridNookGrid: HybridNookGridSpec {
     v.caption.stringValue = model.caption ?? ""
     v.title.stringValue = model.title
     v.subtitle.stringValue = model.subtitle
-    v.placeholder.stringValue = model.image.isEmpty ? model.title : ""
+    let placeholderText = model.shape == "circle" ? NookGridInitials.of(model.title) : model.title
+    v.placeholder.stringValue = model.image.isEmpty ? placeholderText : ""
     v.placeholder.isHidden = !model.image.isEmpty
     v.progress.isHidden = model.progress < 0
     v.progress.doubleValue = max(0, min(1, model.progress))
@@ -365,7 +418,7 @@ final class HybridNookGrid: HybridNookGridSpec {
         guard let v, v.imageView.identifier?.rawValue == src else { return }
         v.imageView.image = image
         v.placeholder.isHidden = image != nil
-        if image == nil { v.placeholder.stringValue = model.title }
+        if image == nil { v.placeholder.stringValue = placeholderText }
       }
     } else {
       v.imageView.identifier = NSUserInterfaceItemIdentifier(model.image)
@@ -421,5 +474,15 @@ final class HybridNookGrid: HybridNookGridSpec {
         grid.delegate = nil
       }
     }
+  }
+}
+
+enum NookGridInitials {
+  /// "J. R. R. Tolkien" → "JT", "Andy Weir" → "AW".
+  static func of(_ name: String) -> String {
+    let words = name.split(whereSeparator: { $0 == " " || $0 == "." }).filter { !$0.isEmpty }
+    guard let first = words.first?.first else { return "" }
+    guard words.count > 1, let last = words.last?.first else { return String(first).uppercased() }
+    return (String(first) + String(last)).uppercased()
   }
 }
