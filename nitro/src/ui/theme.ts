@@ -1,27 +1,63 @@
+import { useEffect, useState } from 'react'
 import { useColorScheme } from 'nitro-ui-renderer'
+import { NookSystem, type NookColors } from 'app-nookkit'
 
 export type Theme = ReturnType<typeof themeFor>
 
-// macOS's semantic colours as plain values (NitroUI has no dynamic system colours).
+// macOS's semantic colours (labelColor, controlAccentColor, windowBackgroundColor…), resolved by
+// NookKit for the current appearance, so the app follows light/dark, the accent colour and
+// Increase Contrast. NitroUI takes plain colour values, so they are re-read when the system's
+// colours change.
+const cache = new Map<string, NookColors>()
+let epoch = 0
+const listeners = new Set<() => void>()
+let watching = false
+
+function colors(dark: boolean): NookColors {
+  const key = `${dark}:${epoch}`
+  let c = cache.get(key)
+  if (!c) {
+    c = NookSystem.colors(dark)
+    cache.set(key, c)
+  }
+  return c
+}
+
 export function themeFor(dark: boolean) {
+  const c = colors(dark)
   return {
     dark,
-    canvas: dark ? '#1e1e1e' : '#ffffff',
-    label: dark ? '#ffffffe6' : '#000000e0',
-    secondary: dark ? '#ebebf599' : '#3c3c4399',
-    tertiary: dark ? '#ebebf54d' : '#3c3c434d',
-    accent: dark ? '#0a84ff' : '#007aff',
-    red: dark ? '#ff453a' : '#ff3b30',
-    fill: dark ? '#ffffff14' : '#0000000d',
-    fillStrong: dark ? '#ffffff26' : '#0000001a',
-    separator: dark ? '#ffffff1a' : '#0000001a',
-    sidebar: dark ? '#262626' : '#f5f5f5',
-    card: dark ? '#2a2a2a' : '#f5f5f7',
-    track: dark ? '#ffffff33' : '#00000026',
+    canvas: c.windowBackground,
+    content: c.controlBackground,
+    label: c.label,
+    secondary: c.secondaryLabel,
+    tertiary: c.tertiaryLabel,
+    accent: c.accent,
+    red: c.red,
+    fill: c.fill,
+    fillStrong: c.secondaryFill,
+    separator: c.separator,
+    selection: c.unemphasizedSelectedContentBackground,
+    // NSShadow's usual cover shadow: shadowColor (black) at a quarter, deeper in dark mode.
     shadow: dark ? '#00000099' : '#00000040',
   }
 }
 
 export function useTheme(): Theme {
-  return themeFor(useColorScheme() === 'dark')
+  const dark = useColorScheme() === 'dark'
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const bump = () => setTick((n) => n + 1)
+    listeners.add(bump)
+    if (!watching) {
+      watching = true
+      NookSystem.setOnColorsChange(() => {
+        epoch++
+        cache.clear()
+        listeners.forEach((l) => l())
+      })
+    }
+    return () => { listeners.delete(bump) }
+  }, [])
+  return themeFor(dark)
 }
