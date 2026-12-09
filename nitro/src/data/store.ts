@@ -1,25 +1,25 @@
-// The sign-in, kept in the Keychain (nitro-keychain), with a synchronous face.
+// The sign-in, kept in the login keychain through NookAudio's keychain calls.
 //
-// The Exact app's `Store` answered `get` synchronously from the Keychain. nitro-keychain is
-// promise-based, so every secret lives in one Keychain item (a JSON object under the service
-// below), read once at launch by `loadStore()` and written back after each change. Between those
-// the in-memory copy is the truth, which keeps app.ts's logic (refresh, sign-out) unchanged.
-import Keychain from 'nitro-keychain'
+// Every secret lives in one generic password (a JSON object under the service below), read once
+// at launch by `loadStore()` and written back after each change, so `get` stays synchronous as
+// app.ts's logic (refresh, sign-out) expects. nitro-keychain was tried first: it asks for the
+// data-protection keychain, which needs a team-signed entitlement a local build can't have.
+import { NookAudio } from 'app-nookaudio'
 
 import type { Store } from './types'
 
 const SERVICE = 'com.example.audionook.signin'
+const ACCOUNT = 'audio-nook'
 
 let values: Record<string, string> = {}
-let writing: Promise<unknown> = Promise.resolve()
 
 function persist() {
-  const snapshot = JSON.stringify(values)
-  // One write at a time, in order, so the last change always lands last.
-  writing = writing.then(
-    () => Keychain.setGenericPassword('audio-nook', snapshot, { service: SERVICE }),
-    () => Keychain.setGenericPassword('audio-nook', snapshot, { service: SERVICE }),
-  ).catch((e) => console.warn('[store] could not save the sign-in to the Keychain', e))
+  try {
+    if (Object.keys(values).length) NookAudio.keychainSet(SERVICE, ACCOUNT, JSON.stringify(values))
+    else NookAudio.keychainDelete(SERVICE, ACCOUNT)
+  } catch (e) {
+    console.warn('[store] could not save the sign-in to the Keychain', e)
+  }
 }
 
 export const store: Store = {
@@ -40,10 +40,9 @@ export const store: Store = {
 /** Reads the saved sign-in from the Keychain once, before the first screen asks for it. */
 export async function loadStore(): Promise<void> {
   try {
-    const saved = await Keychain.getGenericPassword({ service: SERVICE })
-    if (saved && saved.password) values = JSON.parse(saved.password) as Record<string, string>
+    const saved = NookAudio.keychainGet(SERVICE, ACCOUNT)
+    if (saved) values = JSON.parse(saved) as Record<string, string>
   } catch (e) {
     console.warn('[store] could not read the sign-in from the Keychain', e)
   }
 }
-

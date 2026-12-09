@@ -3,6 +3,7 @@ internal import AppKit
 internal import Foundation
 internal import MediaPlayer
 internal import NitroModules
+internal import Security
 
 /// Audio Nook's native side: one AVPlayer for the book playing (its tracks in turn), Now Playing
 /// and the media keys, and downloads written straight to disk. Everything NitroUI has no API for.
@@ -71,6 +72,42 @@ final class HybridNookAudio: HybridNookAudioSpec {
       let fm = FileManager.default
       if fm.fileExists(atPath: path) { try fm.removeItem(atPath: path) }
     }
+  }
+
+  // MARK: Keychain
+  //
+  // A generic password in the login keychain, as the Exact app kept the sign-in. nitro-keychain
+  // asks for the data-protection keychain, which needs a team-signed keychain-access-groups
+  // entitlement that a locally signed build can't have.
+
+  private static func query(_ service: String, _ account: String) -> [String: Any] {
+    [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+  }
+  static func keychainGet(service: String, account: String) throws -> String? {
+    var q = query(service, account)
+    q[kSecReturnData as String] = true
+    q[kSecMatchLimit as String] = kSecMatchLimitOne
+    var out: CFTypeRef?
+    let status = SecItemCopyMatching(q as CFDictionary, &out)
+    if status == errSecItemNotFound { return nil }
+    guard status == errSecSuccess, let data = out as? Data else { throw RuntimeError("Keychain read failed (\(status))") }
+    return String(data: data, encoding: .utf8)
+  }
+  static func keychainSet(service: String, account: String, value: String) throws {
+    let data = Data(value.utf8)
+    let status = SecItemUpdate(query(service, account) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+    if status == errSecItemNotFound {
+      var q = query(service, account)
+      q[kSecValueData as String] = data
+      let added = SecItemAdd(q as CFDictionary, nil)
+      guard added == errSecSuccess else { throw RuntimeError("Keychain write failed (\(added))") }
+    } else if status != errSecSuccess {
+      throw RuntimeError("Keychain write failed (\(status))")
+    }
+  }
+  static func keychainDelete(service: String, account: String) throws {
+    let status = SecItemDelete(query(service, account) as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else { throw RuntimeError("Keychain delete failed (\(status))") }
   }
 }
 

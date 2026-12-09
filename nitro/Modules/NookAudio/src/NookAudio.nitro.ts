@@ -50,4 +50,9 @@ export declare class NookAudio extends HybridObject {
   static cancelDownload(job: string): void
   /** Deletes a file or a directory and what is in it; nothing when it is missing. */
   static removePath(path: string): Promise<void>
+
+  /** A generic password in the login keychain, or undefined when there is none. */
+  static keychainGet(service: string, account: string): string | undefined
+  static keychainSet(service: string, account: string, value: string): void
+  static keychainDelete(service: string, account: string): void
 }

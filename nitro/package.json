@@ -1,6 +1,5 @@
 {
   "dependencies": {
-    "nitro-keychain": "0.1.0",
     "nitro-mmkv": "0.3.0",
     "nitro-ui-cli": "0.3.0",
     "nitro-ui-core": "0.3.0",

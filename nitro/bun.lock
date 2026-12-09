@@ -6,7 +6,6 @@
       "name": "audionook",
       "dependencies": {
         "app-nookaudio": "workspace:*",
-        "nitro-keychain": "0.1.0",
         "nitro-mmkv": "0.3.0",
         "nitro-ui-cli": "0.3.0",
         "nitro-ui-core": "0.3.0",
@@ -295,8 +294,6 @@
     "nitro-hermes-linux-x64": ["nitro-hermes-linux-x64@0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.b3bb940fc2ef06cd7", "", { "os": "linux", "cpu": "x64" }, "sha512-e/b8Cg4tb66oOKm3JEseHkF8ELI1MLBvX0enTHyTNFO1Hd879hhHmlLgV5UBd958ZwlNfFQ1Wr0kUJ78p4Vd0Q=="],
 
     "nitro-hermes-windows64": ["nitro-hermes-windows64@0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.b3bb940fc2ef06cd7", "", { "os": "win32", "cpu": "x64" }, "sha512-cUx2bJ+AeRmqxtcVounaWB2mx6WTte0+s9DaoNQtUb4soJJtZfhG1XWv2j9Ke/eh4uN7ad+cSe4WO9hRa7RtsA=="],
-
-    "nitro-keychain": ["nitro-keychain@0.1.0", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8" } }, "sha512-noRNBirkPFjgP0xlKpdDIV3mprrCBYBeef+gC10QvNwCQ9SHN0dDTM47BTBzPq6xTsPi6k5OaKTkv5K9WF82/Q=="],
 
     "nitro-mmkv": ["nitro-mmkv@0.3.0", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8" } }, "sha512-irhefaTPNNerQJv8Ktm0SphDcaw28Mig29rNqc1KQBsPSLB2YGt6nq8sIyk2HnGqj+7IZfM+3cy+mzHlJi1u6g=="],
 

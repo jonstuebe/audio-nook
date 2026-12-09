@@ -150,6 +150,10 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
       { id: 'downloads', parentId: 'top', label: 'Downloads', symbolName: 'arrow.down', badge: downloads.doneCount ? String(downloads.doneCount) : undefined },
       { id: 'libs', label: 'Libraries', isSection: true },
       ...libs.map((l) => ({ id: `library:${l.id}`, parentId: 'libs', label: l.name, symbolName: librarySymbol(l.icon) })),
+      { id: 'browse', label: 'Browse', isSection: true },
+      { id: 'browse:series', parentId: 'browse', label: 'Series', symbolName: 'square.stack.3d.up' },
+      { id: 'browse:authors', parentId: 'browse', label: 'Authors', symbolName: 'person.2' },
+      { id: 'browse:collections', parentId: 'browse', label: 'Collections', symbolName: 'rectangle.stack' },
     ]
     const pls = playlists.data ?? []
     if (pls.length) {
@@ -234,8 +238,18 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
         />
         <SourceList
           items={items}
-          selectedId={section === 'search' ? 'home' : section}
-          onSelect={(id) => go(id as Section)}
+          selectedId={section === 'search' ? 'home' : section.startsWith('library:') && tab !== 'books' ? `browse:${tab}` : section}
+          onSelect={(id) => {
+            if (id.startsWith('browse:')) {
+              const v = id.slice(7) as LibraryTab
+              setTab(v)
+              prefs.set('tab', v)
+              go(`library:${libraryId}`)
+            } else {
+              if (id.startsWith('library:')) { setTab('books'); prefs.set('tab', 'books') }
+              go(id as Section)
+            }
+          }}
           layout={{ flex: 1 }}
           accessibilityLabel="Sidebar"
         />
