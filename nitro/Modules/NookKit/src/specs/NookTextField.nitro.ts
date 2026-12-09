@@ -14,5 +14,7 @@ export declare class NookTextField extends View {
   accessibilityLabel?: string
   setOnChange(listener?: (text: string) => void): void
   setOnSubmit(listener?: () => void): void
+  /** Escape (cancelOperation:) while the field is editing. */
+  setOnCancel(listener?: () => void): void
   focus(): boolean
 }

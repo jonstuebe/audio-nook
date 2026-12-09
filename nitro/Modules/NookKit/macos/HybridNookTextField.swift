@@ -6,6 +6,8 @@ internal import NitroUIRenderer
 private final class TextFieldDelegate: NSObject, NSTextFieldDelegate {
   var onChange: ((String) -> Void)?
   var onSubmit: (() -> Void)?
+  /// Returns true when JS handles Escape (a Cancel button), so the field doesn't also act on it.
+  var onCancel: (() -> Bool)?
 
   func controlTextDidChange(_ obj: Notification) {
     guard let field = obj.object as? NSTextField else { return }
@@ -18,7 +20,28 @@ private final class TextFieldDelegate: NSObject, NSTextFieldDelegate {
       // Not handled: the window's default button (key equivalent Return) still gets it.
       return false
     }
+    if selector == #selector(NSResponder.cancelOperation(_:)) {
+      return onCancel?() ?? false
+    }
     return false
+  }
+}
+
+/// Text set through accessibility (VoiceOver, Dictation, automation) skips
+/// controlTextDidChange, so these fields report it themselves.
+private final class NookPlainField: NSTextField {
+  var onAccessibilityValue: ((String) -> Void)?
+  override func setAccessibilityValue(_ value: Any?) {
+    super.setAccessibilityValue(value)
+    if let s = value as? String { stringValue = s; onAccessibilityValue?(s) }
+  }
+}
+
+private final class NookSecureField: NSSecureTextField {
+  var onAccessibilityValue: ((String) -> Void)?
+  override func setAccessibilityValue(_ value: Any?) {
+    super.setAccessibilityValue(value)
+    if let s = value as? String { stringValue = s; onAccessibilityValue?(s) }
   }
 }
 
@@ -35,6 +58,7 @@ final class HybridNookTextField: HybridNookTextFieldSpec {
   private let delegate = TextFieldDelegate()
   private var onChangeListener: (any Callback<String, Void>)?
   private var onSubmitListener: (any Callback<(), Void>)?
+  private var onCancelListener: (any Callback<(), Void>)?
 
   var text: String = "" {
     didSet { if field.stringValue != text { field.stringValue = text } }
@@ -64,7 +88,7 @@ final class HybridNookTextField: HybridNookTextFieldSpec {
   }
 
   private static func makeField(secure: Bool) -> NSTextField {
-    let f: NSTextField = secure ? NSSecureTextField() : NSTextField()
+    let f: NSTextField = secure ? NookSecureField() : NookPlainField()
     f.isBezeled = true
     f.bezelStyle = .squareBezel
     f.isEditable = true
@@ -79,6 +103,9 @@ final class HybridNookTextField: HybridNookTextFieldSpec {
 
   private func attach(_ f: NSTextField) {
     f.delegate = delegate
+    let fromAccessibility: (String) -> Void = { [weak self] value in self?.delegate.onChange?(value) }
+    (f as? NookPlainField)?.onAccessibilityValue = fromAccessibility
+    (f as? NookSecureField)?.onAccessibilityValue = fromAccessibility
     delegate.onChange = { [weak self] value in
       guard let self else { return }
       self.text = value
@@ -86,6 +113,11 @@ final class HybridNookTextField: HybridNookTextFieldSpec {
     }
     delegate.onSubmit = { [weak self] in
       do { try self?.onSubmitListener?.callSync() } catch { NookKitSupport.report(error) }
+    }
+    delegate.onCancel = { [weak self] in
+      guard let listener = self?.onCancelListener else { return false }
+      do { try listener.callSync() } catch { NookKitSupport.report(error) }
+      return true
     }
     view.content = f
   }
@@ -103,6 +135,7 @@ final class HybridNookTextField: HybridNookTextFieldSpec {
 
   func setOnChange(listener: (any Callback<String, Void>)?) throws { onChangeListener = listener }
   func setOnSubmit(listener: (any Callback<(), Void>)?) throws { onSubmitListener = listener }
+  func setOnCancel(listener: (any Callback<(), Void>)?) throws { onCancelListener = listener }
 
   func focus() throws -> Bool {
     guard let window = field.window else { return false }
@@ -112,6 +145,7 @@ final class HybridNookTextField: HybridNookTextFieldSpec {
   deinit {
     onChangeListener = nil
     onSubmitListener = nil
+    onCancelListener = nil
     NookKitSupport.onMainThread { [field, delegate] in
       withExtendedLifetime(delegate) { field.delegate = nil }
     }

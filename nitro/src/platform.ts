@@ -1,5 +1,7 @@
-// Where the data layer meets the host: the Keychain store, MMKV, and NookAudio's file calls.
+// Where the data layer meets the host: the Keychain store, MMKV, NookAudio's file calls, and
+// nitro-ui-desktop's system paths.
 import { NookAudio } from 'app-nookaudio'
+import { DesktopApp } from 'nitro-ui-desktop'
 import { MMKV } from 'nitro-mmkv'
 import { createAbs } from './data/abs'
 import { store } from './data/store'
@@ -7,8 +9,14 @@ import type { Files, Storage } from './data/types'
 
 const kv = new MMKV({ id: 'audio-nook' })
 
+/** ~/Library/Application Support/<bundle id>/downloads, the folder NookAudio used before. */
+const DOWNLOADS_ROOT = `${DesktopApp.getPath('appData')}/com.example.audionook/downloads`
+
+/** The folder that holds a downloaded book's files (for Show in Finder). */
+export const downloadFolder = (id: string) => `${DOWNLOADS_ROOT}/${encodeURIComponent(id)}`
+
 const files: Files = {
-  get root() { return NookAudio.dataDirectory() },
+  root: DOWNLOADS_ROOT,
   download: (job, url, headers, to) => NookAudio.download(job, url, Object.keys(headers), Object.values(headers), to),
   cancel: (job) => NookAudio.cancelDownload(job),
   remove: (path) => NookAudio.removePath(path),

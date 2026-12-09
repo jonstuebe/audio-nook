@@ -26,15 +26,6 @@ final class HybridNookAudio: HybridNookAudioSpec {
 
   // MARK: Files
 
-  static func dataDirectory() throws -> String {
-    let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-    let dir = base
-      .appendingPathComponent(Bundle.main.bundleIdentifier ?? "AudioNook", isDirectory: true)
-      .appendingPathComponent("downloads", isDirectory: true)
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    return dir.path
-  }
-
   static func download(job: String, url: String, headerNames: [String], headerValues: [String], to: String) throws -> any Promise<NookDownloadResult> {
     guard let remote = URL(string: url) else { throw RuntimeError("Not a URL: '\(url)'.") }
     var request = URLRequest(url: remote, timeoutInterval: 600)

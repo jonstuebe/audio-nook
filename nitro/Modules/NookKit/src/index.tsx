@@ -100,11 +100,13 @@ export interface TextFieldProps extends NoChildren, RefAttributes<TextFieldHandl
   accessibilityLabel?: string
   onChange?: (text: string) => void
   onSubmit?: () => void
+  /** Escape while the field is editing; unset, Escape does what it does in a text field. */
+  onCancel?: () => void
 }
 
 /** A standard text field (NSTextField), or a password field (NSSecureTextField) when `secure`. */
 export function TextField(props: TextFieldProps) {
-  const { value, placeholder, secure = false, disabled = false, accessibilityLabel, onChange, onSubmit, ref, ...rest } = props
+  const { value, placeholder, secure = false, disabled = false, accessibilityLabel, onChange, onSubmit, onCancel, ref, ...rest } = props
   const latest = useLatest(props)
   const native = useRef<NativeTextField | null>(null)
   useImperativeHandle(ref, () => ({ focus: () => native.current?.focus() ?? false }), [])
@@ -113,7 +115,9 @@ export function TextField(props: TextFieldProps) {
     if (!v) return
     v.setOnChange((t) => latest.current.onChange?.(t))
     v.setOnSubmit(() => latest.current.onSubmit?.())
-    return () => { native.current = null; v.setOnChange(undefined); v.setOnSubmit(undefined) }
+    // Only claim Escape when there is something to cancel; otherwise the field keeps it.
+    if (latest.current.onCancel) v.setOnCancel(() => latest.current.onCancel?.())
+    return () => { native.current = null; v.setOnChange(undefined); v.setOnSubmit(undefined); v.setOnCancel(undefined) }
   }, [latest])
   return <TextFieldHost {...rest} ref={attach} text={value} placeholder={placeholder} secure={secure} disabled={disabled} accessibilityLabel={accessibilityLabel} />
 }

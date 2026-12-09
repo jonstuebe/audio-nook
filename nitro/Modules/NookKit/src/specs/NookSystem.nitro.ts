@@ -8,4 +8,6 @@ export * from '#nitro/NookSystem'
 export declare class NookSystem extends HybridObject {
   static colors(dark: boolean): NookColors
   static setOnColorsChange(listener?: () => void): void
+  /** Hides or shows the app's main window (the one the NitroUI host opens), e.g. while signed out. */
+  static setMainWindowVisible(visible: boolean): void
 }

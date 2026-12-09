@@ -59,4 +59,38 @@ final class HybridNookSystem: HybridNookSystemSpec {
     observers.append(NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main, using: fire))
   }
+
+  nonisolated(unsafe) private static weak var mainWindow: NSWindow?
+
+  /// The host's main window: `NitroUIAppDelegate.window`, read by reflection because this module
+  /// doesn't link the runtime. Falls back to the first ordinary window that isn't a DesktopWindow.
+  private static func findMainWindow() -> NSWindow? {
+    if let mainWindow { return mainWindow }
+    if let delegate = NSApp.delegate {
+      var mirror: Mirror? = Mirror(reflecting: delegate)
+      while let m = mirror {
+        for child in m.children where child.label == "window" {
+          if let w = child.value as? NSWindow { mainWindow = w; return w }
+        }
+        mirror = m.superclassMirror
+      }
+    }
+    let found = NSApp.windows.first { w in
+      !(w is NSPanel) && !String(describing: type(of: w)).contains("DesktopManagedWindow") && w.contentViewController != nil
+    }
+    mainWindow = found
+    return found
+  }
+
+  static func setMainWindowVisible(visible: Bool) throws {
+    NookKitSupport.onMainThread {
+      guard let window = findMainWindow() else { return }
+      if visible {
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+      } else {
+        window.orderOut(nil)
+      }
+    }
+  }
 }
