@@ -22,6 +22,7 @@
     "postinstall": "nitro-ui prepare",
     "typecheck": "tsc --noEmit",
     "macos": "nitro-ui-macos run",
+    "macos:dev": "sh scripts/run-dev.sh",
     "macos:start": "nitro-ui-macos start",
     "macos:prepare": "nitro-ui-macos prepare",
     "macos:build": "nitro-ui-macos build",

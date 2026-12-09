@@ -30,8 +30,8 @@ cd app && bun mock/server.ts
 # 2. The dev server (Fast Refresh)
 cd nitro && bun run macos:start
 
-# 3. Build the app and launch it (the first build takes about 2.5 minutes)
-cd nitro && bun run macos
+# 3. Build the app, sign it, and launch it (the first build takes about 2.5 minutes)
+cd nitro && bun run macos:dev
 ```
 
 Sign in with server `http://127.0.0.1:13378`, username `reader`, password `listen`. The sign-in is
@@ -39,7 +39,22 @@ kept in the login keychain, so a relaunch opens straight into the library. Sign 
 beside your name at the foot of the sidebar.
 
 If port 8081 is taken, start the dev server with `bunx nitro-ui-macos start --port 8097` and launch
-with `bunx nitro-ui-macos run --server http://localhost:8097`.
+with `bun run macos:dev http://localhost:8097`.
+
+### Why `macos:dev` and not `macos`
+
+`nitro-ui-macos run` signs the Debug app ad hoc, so every rebuild has a new signature. The saved
+sign-in's keychain item trusts only the build that wrote it, so macOS then stops the app at launch
+with a prompt for the login keychain password. `scripts/run-dev.sh` (`bun run macos:dev`) builds
+with `nitro-ui-macos build`, re-signs the app with your Apple Development certificate (the first
+one `security find-identity -p codesigning` lists, or `NOOK_SIGN_IDENTITY`), and launches it
+against the dev server. That signature's designated requirement stays the same across rebuilds, so
+the keychain keeps trusting the app. Without a certificate the build stays ad hoc and the prompt
+comes back after each rebuild. `bun run macos` still works; it just signs ad hoc.
+
+`keychainSet` replaces the item instead of updating it, so the first sign-in from a newly signed
+build makes an item that trusts it. If a prompt appears once after switching, choose Deny and sign
+in again. Release builds and `macos:package` are unchanged and keep the sign-in in the Keychain.
 
 ## Build
 
@@ -112,8 +127,12 @@ NitroUI has no audio player, file system, download-to-file or usable keychain, s
 | Space | Play/Pause (not on the Search page) |
 | ⌘← / ⌘→ | Skip back / forward 30 s |
 | ⌥⌘← / ⌥⌘→ | Previous / next chapter |
+| ⌥⌘↑ / ⌥⌘↓ | Faster / slower |
+| ⌘↑ / ⌘↓ | Volume up / down |
 | ⌘P | Show Now Playing |
 | ⌘[ | Back |
 | ⌘1… | Listen Now, Downloads, then each library |
 | ⌘F | Search |
+| ⌃⌘1…4 | Books, Series, Authors, Collections (View menu) |
+| ⌥⌘1 / ⌥⌘2 | Library as Grid / as List |
 | ⇧⌘M | Mini Player (⌥⌘M, the Exact app's key, is AppKit's Minimize All here) |

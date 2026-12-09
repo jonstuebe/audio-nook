@@ -85,16 +85,14 @@ final class HybridNookAudio: HybridNookAudioSpec {
     return String(data: data, encoding: .utf8)
   }
   static func keychainSet(service: String, account: String, value: String) throws {
-    let data = Data(value.utf8)
-    let status = SecItemUpdate(query(service, account) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-    if status == errSecItemNotFound {
-      var q = query(service, account)
-      q[kSecValueData as String] = data
-      let added = SecItemAdd(q as CFDictionary, nil)
-      guard added == errSecSuccess else { throw RuntimeError("Keychain write failed (\(added))") }
-    } else if status != errSecSuccess {
-      throw RuntimeError("Keychain write failed (\(status))")
-    }
+    // Replace rather than update: a new item's access list trusts the build that wrote it, so a
+    // sign-in saved by an older (differently signed) build stops prompting once it is saved again.
+    let removed = SecItemDelete(query(service, account) as CFDictionary)
+    guard removed == errSecSuccess || removed == errSecItemNotFound else { throw RuntimeError("Keychain write failed (\(removed))") }
+    var q = query(service, account)
+    q[kSecValueData as String] = Data(value.utf8)
+    let added = SecItemAdd(q as CFDictionary, nil)
+    guard added == errSecSuccess else { throw RuntimeError("Keychain write failed (\(added))") }
   }
   static func keychainDelete(service: String, account: String) throws {
     let status = SecItemDelete(query(service, account) as CFDictionary)
