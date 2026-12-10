@@ -155,6 +155,10 @@ test('a download fetches every track to disk, then plays offline', async () => {
   expect(kept.bytes).toBeGreaterThan(0)
   const offlineSession = await abs.startPlayback('li_hobbit')
   for (const t of offlineSession.tracks) expect(statSync(t.path.replace(/^file:\/\//, '')).size).toBeGreaterThan(0)
+  // The player is handed these URLs: each must be the file on disk, never sent to the server.
+  const urls = abs.trackUrls(offlineSession.tracks.map((t) => t.path))
+  expect(urls).toEqual(offlineSession.tracks.map((t) => t.path))
+  for (const u of urls) expect(statSync(u.replace(/^file:\/\//, '')).size).toBeGreaterThan(0)
   expect((await abs.removeDownload('li_hobbit')).ok).toBe(true)
   expect(await abs.downloads()).toHaveLength(0)
 })

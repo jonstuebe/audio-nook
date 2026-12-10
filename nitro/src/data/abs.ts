@@ -292,8 +292,13 @@ const sources: Record<string, Src> = {
   },
 
   // The audio URLs for a session's tracks, with the access token held now (`gen` is the player's
-  // count of renewals, so a renewal asks again).
-  trackUrls: ([paths], store) => (paths as string[]).map((p) => (/^(https?|app):/.test(p) ? p : withToken(store, p))),
+  // count of renewals, so a renewal asks again). A downloaded track is a file under the downloads
+  // folder and plays from disk as it is; only server paths (which also start with "/") get the
+  // server and token.
+  trackUrls: ([paths], store, storage) =>
+    (paths as string[]).map((p) =>
+      /^(https?|app|file):/.test(p) || p.startsWith(`${storage.files.root}/`) ? p : withToken(store, p),
+    ),
 
   // Downloads: what is kept, and each step of fetching it (offline.ts).
   downloads: async (_args, _store, storage) => Object.values(await offline.index(storage)).map((e) => downloadInfo(storage, e)),
