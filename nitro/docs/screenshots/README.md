@@ -22,9 +22,16 @@ hand-drawn version (commit 7e9675c), run from the same app binary.
 | Downloads | `downloads-*.png` | `before/downloads-*.png` |
 | A cover's context menu | `context-menu-*.png` | none |
 | Sign Out sheet | `signout-alert-*.png` | none |
+| A book downloading: circular progress, Pause and Cancel on its page | `detail-downloading-*.png` | none |
+| Downloads popover: paused, downloading and finished rows | `downloads-popover-*.png` | none |
+| Audiobooks after scrolling through every page of the 124-book test mock | `library-paged-*.png` | none |
 | Playback and View menus | `menu-playback-*.png` (taken with no book loaded, so the playback items are disabled), `menu-view-*.png` | none |
 
 ## Not captured
+
+- **The paging spinner.** Locally each page arrives in well under a second, so the spinner under
+  the grid was gone before a screenshot. Paging itself was checked: the list held 48, then 96, then
+  124 rows as it scrolled.
 
 - **Search in light mode.** In the final pass, letters typed into the focused toolbar search field
   didn't arrive, though ⌘F focused it. Typing there worked in earlier runs the same day, and the
