@@ -19,7 +19,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "postinstall": "nitro-ui prepare",
+    "postinstall": "bun run specs && nitro-ui prepare",
     "typecheck": "tsc --noEmit",
     "macos": "sh scripts/run-dev.sh",
     "macos:dev": "sh scripts/run-dev.sh",
@@ -28,7 +28,8 @@
     "macos:build": "sh scripts/build.sh",
     "macos:package": "nitro-ui-macos package",
     "mock": "bun mock/server.ts",
-    "test": "bun test test"
+    "test": "bun test test",
+    "specs": "cd Modules/NookAudio && bun run specs && cd ../NookKit && bun run specs"
   },
   "devDependencies": {
     "@types/react": "19.3.0",
@@ -36,5 +37,6 @@
   },
   "patchedDependencies": {
     "nitro-ui-desktop@0.0.4": "patches/nitro-ui-desktop@0.0.4.patch"
-  }
+  },
+  "version": "0.6.0"
 }
