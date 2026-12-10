@@ -135,6 +135,79 @@ final class HybridNookAudio: HybridNookAudioSpec {
     let status = SecItemDelete(query(service, account) as CFDictionary)
     guard status == errSecSuccess || status == errSecItemNotFound else { throw RuntimeError("Keychain delete failed (\(status))") }
   }
+
+  // MARK: The place at quit
+
+  static func setQuitPlace(json: String) throws { QuitPlace.shared.set(json) }
+
+  static func takeText(path: String) throws -> String {
+    guard let data = FileManager.default.contents(atPath: path) else { return "" }
+    try? FileManager.default.removeItem(atPath: path)
+    return String(data: data, encoding: .utf8) ?? ""
+  }
+}
+
+/// What to do with the listener's place when the app quits: JS keeps it current, and on
+/// NSApplication.willTerminate it is sent (a streamed book's session closed, waiting at most 2 s
+/// so quitting can't hang) or written to a file the next launch queues for the server.
+private final class QuitPlace: @unchecked Sendable {
+  static let shared = QuitPlace()
+  private struct Place: Decodable {
+    let file: String
+    let sessionId: String
+    let itemId: String
+    let local: Bool
+    let position: Double
+    let timeListened: Double
+    let duration: Double
+    let server: String
+    let token: String
+  }
+  private var place: Place?
+  private var observer: NSObjectProtocol?
+
+  func set(_ json: String) {
+    place = json.isEmpty ? nil : try? JSONDecoder().decode(Place.self, from: Data(json.utf8))
+    if observer == nil {
+      observer = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in
+        self?.quit()
+      }
+    }
+  }
+
+  func quit() {
+    guard let p = place else { return }
+    place = nil
+    // The player's own position is the freshest (JS reads it four times a second).
+    let at = Player.shared.isLoaded ? Player.shared.position() : p.position
+    let now = (Date().timeIntervalSince1970 * 1000).rounded()
+    if !p.local && close(p, at) { return }
+    let kept: [String: Any] = ["libraryItemId": p.itemId, "currentTime": at, "duration": p.duration, "at": now, "local": p.local]
+    guard let data = try? JSONSerialization.data(withJSONObject: kept) else { return }
+    let url = URL(fileURLWithPath: p.file)
+    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? data.write(to: url, options: .atomic)
+  }
+
+  /// Closes the session; true when the server took it within 2 s.
+  private func close(_ p: Place, _ at: Double) -> Bool {
+    guard let url = URL(string: "\(p.server)/api/session/\(p.sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? p.sessionId)/close") else { return false }
+    var req = URLRequest(url: url, timeoutInterval: 2)
+    req.httpMethod = "POST"
+    req.setValue("application/json", forHTTPHeaderField: "content-type")
+    req.setValue("Bearer \(p.token)", forHTTPHeaderField: "authorization")
+    req.httpBody = try? JSONSerialization.data(withJSONObject: ["currentTime": at, "timeListened": p.timeListened, "duration": p.duration])
+    let done = DispatchSemaphore(value: 0)
+    final class Box: @unchecked Sendable { var ok = false }
+    let box = Box()
+    let task = URLSession.shared.dataTask(with: req) { _, response, error in
+      if error == nil, let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) { box.ok = true }
+      done.signal()
+    }
+    task.resume()
+    if done.wait(timeout: .now() + 2) == .timedOut { task.cancel(); return false }
+    return box.ok
+  }
 }
 
 /// Running downloads by job, so a cancel, a pause or a progress read can find its task.
@@ -186,6 +259,9 @@ private final class Player: NSObject {
   private var endObserver: NSObjectProtocol?
   private var nowPlaying: [String: Any] = [:]
   private var commandsReady = false
+  /// Where a seek is going until AVPlayer gets there, so a read straight after it isn't stale.
+  private var seekingTo: Double?
+  var isLoaded: Bool { !urls.isEmpty }
 
   override init() {
     super.init()
@@ -201,6 +277,7 @@ private final class Player: NSObject {
   }
 
   func unload() {
+    seekingTo = nil
     player.pause()
     player.replaceCurrentItem(with: nil)
     if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
@@ -230,8 +307,15 @@ private final class Player: NSObject {
     ) { [weak self] _ in self?.trackEnded() }
     player.replaceCurrentItem(with: item)
     if seconds > 0.05 {
-      player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+      player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: landed(seekingTo))
+    } else {
+      seekingTo = nil
     }
+  }
+
+  /// Clears `seekingTo` once the seek to `target` has landed (or was replaced by a later one).
+  private func landed(_ target: Double?) -> @Sendable (Bool) -> Void {
+    { [weak self] _ in DispatchQueue.main.async { if self?.seekingTo == target { self?.seekingTo = nil } } }
   }
 
   private func trackEnded() {
@@ -250,10 +334,11 @@ private final class Player: NSObject {
     ended = false
     let index = trackAt(max(0, position))
     let inTrack = max(0, position - offsets[index])
+    seekingTo = max(0, position)
     if index != current || player.currentItem == nil {
       use(track: index, at: inTrack)
     } else {
-      player.seek(to: CMTime(seconds: inTrack, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+      player.seek(to: CMTime(seconds: inTrack, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: landed(max(0, position)))
     }
     if wantsPlay { player.playImmediately(atRate: rate) }
     updateNowPlaying()
@@ -283,6 +368,7 @@ private final class Player: NSObject {
 
   func position() -> Double {
     guard !urls.isEmpty else { return 0 }
+    if let seekingTo { return seekingTo }
     let t = player.currentTime().seconds
     return offsets[current] + (t.isFinite ? t : 0)
   }

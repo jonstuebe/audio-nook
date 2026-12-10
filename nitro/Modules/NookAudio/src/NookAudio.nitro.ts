@@ -64,6 +64,14 @@ export declare class NookAudio extends HybridObject {
   /** Deletes a file or a directory and what is in it; nothing when it is missing. */
   static removePath(path: string): Promise<void>
 
+  /** The place to keep if the app quits now (JSON, or '' for nothing playing), updated as the
+   * book plays, pauses and seeks. On quit NookAudio takes the player's own position, closes a
+   * streamed book's session with a 2 s limit, and writes what it couldn't send (and a downloaded
+   * book's place) to the file the JSON names, for the next launch to queue. */
+  static setQuitPlace(json: string): void
+  /** A file's text, deleting the file; '' when there is none. */
+  static takeText(path: string): string
+
   /** A generic password in the login keychain, or undefined when there is none. */
   static keychainGet(service: string, account: string): string | undefined
   static keychainSet(service: string, account: string, value: string): void

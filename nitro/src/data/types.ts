@@ -27,6 +27,10 @@ export type Files = {
   /** Bytes of a running download so far (a resumed one counting what it had), and its size or 0. */
   progress(job: string): { received: number; expected: number }
   remove(path: string): Promise<void>
+  /** Where NookAudio writes the place it couldn't send when the app quit. */
+  quitFile: string
+  /** A file's text, deleting the file; '' when there is none. */
+  takeText(path: string): string
 }
 
 export type Storage = { kv: KeyValue; files: Files }

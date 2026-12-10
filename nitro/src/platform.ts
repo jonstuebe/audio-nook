@@ -23,6 +23,8 @@ const files: Files = {
   pause: (job, resumeTo) => NookAudio.pauseDownload(job, resumeTo),
   progress: (job) => NookAudio.downloadProgress(job),
   remove: (path) => NookAudio.removePath(path),
+  quitFile: `${DesktopApp.getPath('appData')}/${BUNDLE_ID}/progress-at-quit.json`,
+  takeText: (path) => NookAudio.takeText(path),
 }
 
 export const storage: Storage = { kv: { getString: (k) => kv.getString(k), set: (k, v) => kv.set(k, v) }, files }

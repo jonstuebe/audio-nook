@@ -3,7 +3,9 @@
 // another book starts, a renewed token when the audio stops loading).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { NookAudio } from 'app-nookaudio'
+import { DesktopApp } from 'nitro-ui-desktop'
 import type { PlaySession } from '../data/types'
+import { createSeekSync } from '../data/seekSync'
 import { abs, prefs } from '../platform'
 
 const SYNC_EVERY_MS = 15000
@@ -71,6 +73,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     await call(s.id, s.itemId, l.position, listened, s.duration, Date.now()).catch((e) => console.warn('[player] sync failed', e))
   }, [])
 
+  // NookAudio's copy of the place, for the quit hook (setQuitPlace): kept current on every tick,
+  // play, pause and seek; cleared when nothing is playing.
+  const keepForQuit = useCallback(() => {
+    const l = live.current
+    const s = l.session
+    NookAudio.setQuitPlace(s ? abs.quitPlace(s.id, s.itemId, l.position, Math.round(l.listenedSince), s.duration) : '')
+  }, [])
+
+  // A seek while paused is synced a second after the last one.
+  const seekSync = useMemo(() => createSeekSync(() => { void sync('sync') }), [sync])
+
   const load = useCallback((s: PlaySession, at: number) => {
     const urls = abs.trackUrls(s.tracks.map((t) => t.path))
     NookAudio.load(urls, s.tracks.map((t) => t.startOffset), at)
@@ -125,7 +138,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     live.current.position = p
     setPosition(p)
     NookAudio.seek(p)
-  }, [])
+    keepForQuit()
+    seekSync.seeked(live.current.playing)
+  }, [keepForQuit, seekSync])
 
   const api = useMemo<PlayerApi>(() => ({
     session, position, playing, buffering, error, rate, volume, loading,
@@ -153,13 +168,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     },
     stop: async () => {
       NookAudio.pause()
+      seekSync.cancel()
       await sync('close')
       NookAudio.unload()
       live.current.session = null
+      keepForQuit()
       setSession(null)
       setPlaying(false)
     },
-  }), [session, position, playing, buffering, error, rate, volume, loading, play, toggle, seek, sync])
+  }), [session, position, playing, buffering, error, rate, volume, loading, play, toggle, seek, sync, seekSync, keepForQuit])
 
   // Reads where the player is four times a second.
   useEffect(() => {
@@ -194,9 +211,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         })
       } else if (st.error) setError(st.error)
       if (l.playing && now - l.lastSynced > SYNC_EVERY_MS) void sync('sync')
+      keepForQuit()
     }, 250)
     return () => clearInterval(timer)
-  }, [load, sync])
+  }, [load, sync, keepForQuit])
+
+  // The Mac going to sleep: send the place now, as a pause would.
+  useEffect(() => {
+    const sub = DesktopApp.onPowerEvent((e) => { if (e === 'willSleep' && live.current.session) void sync('sync') })
+    return () => sub.remove()
+  }, [sync])
 
   useEffect(() => {
     shared = api

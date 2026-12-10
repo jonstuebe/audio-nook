@@ -34,7 +34,18 @@ function readJson<T>(storage: Storage, key: string, empty: T): T {
   if (!raw) return empty
   try { return JSON.parse(raw) as T } catch { return empty }
 }
-const writeJson = (storage: Storage, key: string, value: unknown) => storage.kv.set(key, JSON.stringify(value))
+const writeJson = (storage: Storage, key: string, value: unknown) => {
+  storage.kv.set(key, JSON.stringify(value))
+  if (key === QUEUE) for (const f of queueListeners) f((value as Queued[]).length)
+}
+
+// Told how many places wait whenever the queue changes, so the app's retry starts at once
+// instead of at the next launch.
+const queueListeners = new Set<(count: number) => void>()
+export function onQueueChange(f: (count: number) => void): () => void {
+  queueListeners.add(f)
+  return () => { queueListeners.delete(f) }
+}
 
 // One writer at a time for the index: a step, a cancel and a sync may answer together.
 let chain: Promise<unknown> = Promise.resolve()
@@ -212,13 +223,15 @@ export const remember = (storage: Storage, id: string, position: number) =>
 const seen = new Map<string, number>()
 export const sawPlace = (id: string, currentTime: number) => { seen.set(id, currentTime) }
 
-/** Queues one book's progress (replacing what was queued for it) and sends the queue. */
-export async function queue(storage: Storage, authed: Authed, item: Queued): Promise<number> {
+/** Queues one book's progress (replacing what was queued for it) and sends the queue. A place
+ * that isn't `fresh` (one kept from an earlier run) is first checked against the server, as one
+ * that waited is. */
+export async function queue(storage: Storage, authed: Authed, item: Queued, fresh = true): Promise<number> {
   await locked(() => {
     const all = readJson<Queued[]>(storage, QUEUE, []).filter((q) => q.libraryItemId !== item.libraryItemId)
     writeJson(storage, QUEUE, [...all, { ...item, base: seen.get(item.libraryItemId) }])
   })
-  return flush(storage, authed, item.libraryItemId)
+  return flush(storage, authed, fresh ? item.libraryItemId : '')
 }
 
 /** Forgets what is queued for a book: the server has just taken a newer place for it. */

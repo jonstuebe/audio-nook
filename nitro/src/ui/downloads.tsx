@@ -102,9 +102,25 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(timer)
   }, [downloading, refresh])
 
+  // Places waiting for the server: re-counted whenever the queue changes (a sync that failed
+  // queues one), sent again every 30 s while any wait, and at once on launch (with the place
+  // NookAudio kept when the app last quit) and when the Mac wakes.
+  useEffect(() => abs.onQueueChange(setPending), [])
   useEffect(() => {
+    void (async () => {
+      await abs.recoverQuitPlace().catch(() => null)
+      setPending((await abs.flushProgress()).count)
+    })()
+    if (!isMacOS()) return
+    const sub = DesktopApp.onPowerEvent((e) => {
+      if (e === 'didWake') void abs.flushProgress().then((r) => setPending(r.count))
+    })
+    return () => sub.remove()
+  }, [])
+  useEffect(() => {
+    if (pending <= 0) return
     const timer = setInterval(async () => {
-      if (pending > 0) setPending((await abs.flushProgress()).count)
+      setPending((await abs.flushProgress()).count)
     }, 30000)
     return () => clearInterval(timer)
   }, [pending])

@@ -626,6 +626,28 @@ const sources: Record<string, Src> = {
   },
 
   // `now`: the date in Unix milliseconds, from the view (a data source has no clock of its own).
+  // What NookAudio needs to keep the place if the app quits now (setQuitPlace's JSON).
+  quitPlace: ([sessionId, itemId, position, timeListened, duration], store, storage) => {
+    const s = signedIn(store);
+    const local = (sessionId as string).startsWith('local:');
+    return JSON.stringify({
+      file: storage.files.quitFile, sessionId: local ? '' : sessionId, itemId, local, position, timeListened, duration,
+      server: s?.server ?? '', token: s?.token ?? '',
+    });
+  },
+  // The place NookAudio kept when the app last quit without sending it: queued now (and a
+  // downloaded book's kept beside it), so it reaches the server as soon as it answers.
+  recoverQuitPlace: async (_args, store, storage): Promise<{ itemId: string; currentTime: number } | null> => {
+    const raw = storage.files.takeText(storage.files.quitFile);
+    if (!raw) return null;
+    let p: { libraryItemId?: string; currentTime?: number; duration?: number; at?: number; local?: boolean };
+    try { p = JSON.parse(raw); } catch { return null; }
+    const id = str(p.libraryItemId), at = num(p.currentTime);
+    if (!id) return null;
+    if (p.local) await offline.remember(storage, id, at);
+    await queueProgress(store, storage, id, at, num(p.duration), num(p.at) || Date.now(), false);
+    return { itemId: id, currentTime: at };
+  },
   syncSession: async ([sessionId, itemId, currentTime, timeListened, duration, now], store, storage): Promise<Reply> =>
     sessionId.startsWith('local:') ? keepLocal(store, storage, sessionId.slice(6), currentTime, duration, now) : tellSession(store, storage, 'sync', sessionId, itemId, currentTime, timeListened, duration, now),
 
@@ -661,9 +683,9 @@ async function tellSession(store: Store, storage: Storage, verb: 'sync' | 'close
   return ok;
 }
 
-const queueProgress = (store: Store, storage: Storage, id: string, currentTime: number, duration: number, now: number) => {
+const queueProgress = (store: Store, storage: Storage, id: string, currentTime: number, duration: number, now: number, fresh = true) => {
   const progress = duration ? Math.min(1, currentTime / duration) : 0;
-  return offline.queue(storage, authedFor(store), { libraryItemId: id, currentTime, duration, progress, isFinished: progress >= 0.999, at: Math.round(now) });
+  return offline.queue(storage, authedFor(store), { libraryItemId: id, currentTime, duration, progress, isFinished: progress >= 0.999, at: Math.round(now) }, fresh);
 };
 
 // A downloaded book's place: kept beside it, and queued for the server.
@@ -716,6 +738,8 @@ export function createAbs(store: Store, storage: Storage) {
     resumeDownload: (id: string) => call<Reply>('resumeDownload', id),
     clearFinishedDownloads: () => call<Reply>('clearFinishedDownloads'),
     pendingSync: () => call<{ count: number }>('pendingSync'),
+    /** Told how many places wait to be sent whenever that changes. */
+    onQueueChange: (f: (count: number) => void) => offline.onQueueChange(f),
     flushProgress: () => call<{ count: number }>('flushProgress'),
     libraries: (server: string) => call<Library[]>('libraries', server),
     libraryItems: (server: string, libraryId: string, sort: string, filter: string, limit: number, page = 0) => call<BookPage>('libraryItems', server, libraryId, sort, filter, limit, page),
@@ -734,6 +758,9 @@ export function createAbs(store: Store, storage: Storage) {
     itemDetail: (server: string, id: string) => call<Detail>('itemDetail', server, id),
     startPlayback: (id: string) => call<PlaySession>('startPlayback', id),
     serverPlace: (id: string) => call<{ itemId: string; currentTime: number }>('serverPlace', id),
+    quitPlace: (sessionId: string, itemId: string, position: number, timeListened: number, duration: number) =>
+      sources.quitPlace([sessionId, itemId, position, timeListened, duration], store, storage) as string,
+    recoverQuitPlace: () => call<{ itemId: string; currentTime: number } | null>('recoverQuitPlace'),
     syncSession: (sessionId: string, itemId: string, currentTime: number, timeListened: number, duration: number, now: number) =>
       call<Reply>('syncSession', sessionId, itemId, currentTime, timeListened, duration, now),
     closeSession: (sessionId: string, itemId: string, currentTime: number, timeListened: number, duration: number, now: number) =>
