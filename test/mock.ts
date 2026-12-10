@@ -1,4 +1,4 @@
-// The mock Audiobookshelf server (../app/mock/server.ts) with two test-only additions, so paging
+// The mock Audiobookshelf server (../mock/server.ts) with two test-only additions, so paging
 // and download progress can be seen. app/ is left as it is: this file adds to its fixtures and
 // wraps its Bun.serve before loading it.
 //
@@ -11,7 +11,7 @@
 // GET /__mock/ranges answers the Range headers asked for track audio so far (for the tests).
 //
 //   MOCK_EXTRA_BOOKS=120 MOCK_THROTTLE_KBPS=256 bun test/mock.ts
-import { BOOKS } from '../../app/mock/fixtures.ts'
+import { BOOKS } from '../mock/fixtures.ts'
 
 const EXTRA = Number(process.env.MOCK_EXTRA_BOOKS ?? 0)
 const KBPS = Number(process.env.MOCK_THROTTLE_KBPS ?? 0)
@@ -92,5 +92,5 @@ const serve = Bun.serve.bind(Bun)
   return start()
 }
 
-await import('../../app/mock/server.ts')
+await import('../mock/server.ts')
 if (EXTRA) console.log(`  + ${EXTRA} generated books in Audiobooks${KBPS ? `, audio throttled to ${KBPS} KB/s` : ''}`)

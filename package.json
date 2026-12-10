@@ -27,7 +27,7 @@
     "macos:prepare": "nitro-ui-macos prepare",
     "macos:build": "sh scripts/build.sh",
     "macos:package": "nitro-ui-macos package",
-    "mock": "bun ../app/mock/server.ts",
+    "mock": "bun mock/server.ts",
     "test": "bun test test"
   },
   "devDependencies": {

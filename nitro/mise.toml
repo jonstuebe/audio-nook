@@ -1,3 +1,0 @@
-# nitro-ui-macos needs Bun >= 1.4.4 (its package.json engines); the Exact app in ../app stays on 1.4.2.
-[tools]
-bun = "1.4.5"

@@ -1,5 +1,4 @@
-# Bun is pinned to match Exact (its package.json) and the Release workflow's BUN_VERSION; bump them together.
-# Rust is not here: rustup follows the rust-toolchain.toml Exact generates in app/.exact/shells.
-# Xcode 27 is installed separately (README, "Set up Exact").
+# nitro-ui-macos needs Bun >= 1.4.4 (its package.json engines); the Release workflow uses this pin
+# too (it installs Bun through mise). Xcode is installed separately (README, "Requirements").
 [tools]
-bun = "1.4.2"
+bun = "1.4.5"
