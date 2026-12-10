@@ -5,6 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renam
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createAbs } from '../src/data/abs'
+import { createSeekSync } from '../src/data/seekSync'
 import { memoryKv, memoryStore, type Files } from '../src/data/types'
 
 const PORT = 13399
@@ -56,6 +57,13 @@ const files: Files = {
     return { received: run?.received ?? 0, expected: run?.expected ?? 0 }
   },
   async remove(path) { rmSync(path, { recursive: true, force: true }) },
+  quitFile: join(root, 'progress-at-quit.json'),
+  takeText(path) {
+    if (!existsSync(path)) return ''
+    const text = readFileSync(path, 'utf8')
+    rmSync(path)
+    return text
+  },
 }
 
 const abs = createAbs(memoryStore(), { kv: memoryKv(), files })
@@ -227,6 +235,74 @@ test('cancelling a running download stops it and deletes what it had', async () 
   expect(await info('li_gen_001')).toBeUndefined()
   expect(existsSync(join(root, encodeURIComponent('li_gen_001')))).toBe(false)
   expect(await abs.nextDownload()).toBe('')
+})
+
+test('seeks while paused are synced once, shortly after the last; seeks while playing wait for the regular sync', async () => {
+  const s = await abs.startPlayback('li_dune')
+  let place = 0, sent = 0
+  const seekSync = createSeekSync(() => { sent++; void abs.syncSession(s.id, s.itemId, place, 0, s.duration, Date.now()) }, 150)
+  // Dragging the scrubber: a burst of seeks while paused.
+  for (const at of [10, 20, 30, 42]) { place = at; seekSync.seeked(false); await Bun.sleep(20) }
+  expect(sent).toBe(0)
+  await Bun.sleep(300)
+  expect(sent).toBe(1)
+  expect((await abs.serverPlace('li_dune')).currentTime).toBeCloseTo(42, 0)
+  // Playing: nothing extra is sent.
+  place = 50
+  seekSync.seeked(true)
+  await Bun.sleep(300)
+  expect(sent).toBe(1)
+  await abs.closeSession(s.id, s.itemId, 42, 0, s.duration, Date.now())
+})
+
+/** Waits for the mock to answer again after /__mock/down. */
+async function serverBack() {
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch(`${SERVER}/ping`)).ok) return } catch {}
+    await Bun.sleep(100)
+  }
+  throw new Error('mock server did not come back')
+}
+
+test('a sync the server can\'t take is queued and counted at once, and sent when the server answers again', async () => {
+  const s = await abs.startPlayback('li_dune')
+  const counts: number[] = []
+  const stop = abs.onQueueChange((n) => counts.push(n))
+  await fetch(`${SERVER}/__mock/down?seconds=1.5`)
+  await Bun.sleep(200)
+  // The sync fails, so its place is queued, and the app hears of it straight away.
+  expect((await abs.syncSession(s.id, s.itemId, 77, 10, s.duration, Date.now())).ok).toBe(true)
+  expect(counts.at(-1)).toBe(1)
+  expect((await abs.pendingSync()).count).toBe(1)
+  expect((await abs.flushProgress()).count).toBe(1) // still down: kept
+  await serverBack()
+  expect((await abs.flushProgress()).count).toBe(0)
+  expect(counts.at(-1)).toBe(0)
+  expect((await abs.serverPlace('li_dune')).currentTime).toBeCloseTo(77, 0)
+  stop()
+})
+
+test('quitting: the close NookAudio sends works, and a place it could not send is queued on the next launch', async () => {
+  // What NookAudio is handed for the quit hook, and the request it sends with it.
+  const s = await abs.startPlayback('li_dune')
+  const q = JSON.parse(abs.quitPlace(s.id, s.itemId, 88, 4, s.duration)) as Record<string, string | number | boolean>
+  expect(q).toMatchObject({ file: files.quitFile, sessionId: s.id, itemId: 'li_dune', local: false, server: SERVER })
+  const closed = await fetch(`${q.server}/api/session/${encodeURIComponent(String(q.sessionId))}/close`, {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${q.token}` },
+    body: JSON.stringify({ currentTime: 93.5, timeListened: q.timeListened, duration: q.duration }),
+  })
+  expect(closed.ok).toBe(true)
+  expect((await abs.serverPlace('li_dune')).currentTime).toBeCloseTo(93.5, 0)
+  // A downloaded book's place is never sent at quit, only kept.
+  expect(JSON.parse(abs.quitPlace('local:li_dune', 'li_dune', 1, 0, 100))).toMatchObject({ local: true, sessionId: '' })
+
+  // The server was unreachable at quit: NookAudio wrote the place to the file instead.
+  writeFileSync(files.quitFile, JSON.stringify({ libraryItemId: 'li_dune', currentTime: 101.25, duration: s.duration, at: Date.now(), local: false }))
+  expect(await abs.recoverQuitPlace()).toEqual({ itemId: 'li_dune', currentTime: 101.25 })
+  expect(existsSync(files.quitFile)).toBe(false)
+  expect((await abs.pendingSync()).count).toBe(0)
+  expect((await abs.serverPlace('li_dune')).currentTime).toBeCloseTo(101.25, 1)
+  expect(await abs.recoverQuitPlace()).toBeNull() // used up
 })
 
 test('signing out forgets the tokens', async () => {

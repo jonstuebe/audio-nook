@@ -7,6 +7,7 @@
 //                          download takes a while and URLSession can pause and resume it.
 //   MOCK_TRACK_SECONDS=600 the length of each generated book's track (8 kHz mono: 16 KB/s).
 //
+// GET /__mock/down?seconds=10 stops listening for that long, then serves again with its state.
 // GET /__mock/ranges answers the Range headers asked for track audio so far (for the tests).
 //
 //   MOCK_EXTRA_BOOKS=120 MOCK_THROTTLE_KBPS=256 bun test/mock.ts
@@ -60,12 +61,23 @@ function throttled(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array>
 
 const serve = Bun.serve.bind(Bun)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-;(Bun as any).serve = (options: Parameters<typeof Bun.serve>[0] & { fetch: (req: Request) => Promise<Response> }) =>
-  serve({
+;(Bun as any).serve = (options: Parameters<typeof Bun.serve>[0] & { fetch: (req: Request) => Promise<Response> }) => {
+  let server: ReturnType<typeof serve>
+  const start = () => (server = serve({
     ...options,
     async fetch(req: Request) {
       const url = new URL(req.url)
       if (url.pathname === '/__mock/ranges') return Response.json(ranges)
+      // The server going away for a while: it stops listening (connections are refused) and
+      // comes back with what it knew (tokens, sessions, progress), as a network outage would.
+      if (url.pathname === '/__mock/down') {
+        const seconds = Number(url.searchParams.get('seconds') ?? 10)
+        setTimeout(() => {
+          server.stop(true)
+          setTimeout(start, seconds * 1000)
+        }, 50)
+        return Response.json({ down: seconds })
+      }
       const res = await options.fetch(req)
       const m = url.pathname.match(TRACK)
       if (!m || !res.ok) return res
@@ -76,7 +88,9 @@ const serve = Bun.serve.bind(Bun)
       if (!KBPS || !res.body) return res
       return new Response(throttled(res.body), { status: res.status, headers: res.headers })
     },
-  } as Parameters<typeof Bun.serve>[0])
+  } as Parameters<typeof Bun.serve>[0]))
+  return start()
+}
 
 await import('../../app/mock/server.ts')
 if (EXTRA) console.log(`  + ${EXTRA} generated books in Audiobooks${KBPS ? `, audio throttled to ${KBPS} KB/s` : ''}`)
