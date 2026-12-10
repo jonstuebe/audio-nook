@@ -1,0 +1,21 @@
+{
+  "name": "app-nookaudio",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "imports": {
+    "#nitro/*": "./nitrogen/generated/shared/javascript/*.cjs"
+  },
+  "dependencies": {
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+  },
+  "scripts": {
+    "specs": "sh -c 'trap \"rm -f nitro.json\" EXIT INT TERM; cp nitro-macos.json nitro.json && bun run --bun nitrogen'"
+  },
+  "devDependencies": {
+    "nitrogen": "1.0.0-alpha.nightly.137.gd4793c40b8b8"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "nookaudio"
+  ],
+  "apple": {
+    "moduleName": "NookAudio"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ],
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "android": {
+    "namespace": [
+      "app",
+      "nookaudio"
+    ],
+    "cxxLibName": "NookAudio"
+  }
+}

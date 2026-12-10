@@ -1,0 +1,9 @@
+{
+  "name": "Audio Nook",
+  "product": "AudioNook",
+  "bundleId": "com.audionook.app",
+  "version": "0.6.0",
+  "buildNumber": "1",
+  "minimumMacOS": "13.0",
+  "icon": "macos/AppIcon.icns"
+}
