@@ -1,14 +1,20 @@
 // The contents of the sign-in window: a small, fixed-size window like a Mac account sign-in panel.
-// The app's symbol and one line at the top, right-aligned labels beside real text fields
+// The app's icon and one line at the top, right-aligned labels beside real text fields
 // (an NSComboBox for the server, listing the servers signed in to before; NSTextField for the
 // username and NSSecureTextField for the password), an inline error, and Cancel and Sign In at the
 // bottom right. Sign In is the default button (Return); Escape in a text field presses Cancel.
 import { useEffect, useRef, useState } from 'react'
 import { Button, ComboBox, ProgressIndicator } from 'nitro-ui-desktop'
-import { Text, View } from 'nitro-ui-renderer'
+import { Image, Text, View } from 'nitro-ui-renderer'
+import { ImageFactory, ImageLoader } from 'nitro-ui-renderer/hybrids'
 import { TextField, type TextFieldHandle } from 'app-nookkit'
 import { Icon } from './Cover'
 import { useTheme, type Theme } from './theme'
+
+// The app's own icon (AppIcon.icns in the bundle's Resources), as macOS sign-in panels show it.
+const appIcon = (() => {
+  try { return ImageFactory.hasResource('AppIcon') ? new ImageLoader(() => ImageFactory.loadFromResourcesAsync('AppIcon')) : undefined } catch { return undefined }
+})()
 
 /** The sign-in window's content size, in points. */
 export const SIGN_IN_SIZE = { width: 420, height: 290 }
@@ -59,7 +65,9 @@ export function SignIn({ initialServer, recentServers, ended, onSignIn, onCancel
   return (
     <View layout={{ flex: 1, paddingTop: 18, paddingHorizontal: 20, paddingBottom: 20, gap: 16 }} style={{ background: t.canvas }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Icon name="headphones.circle.fill" size={48} color={t.accent} />
+        {appIcon
+          ? <Image image={appIcon} resizeMode="contain" layout={{ width: 56, height: 56 }} />
+          : <Icon name="headphones.circle.fill" size={48} color={t.accent} />}
         <View layout={{ flex: 1, gap: 2 }}>
           <Text fontSize={13} fontWeight="bold" color={t.label}>Sign in to your Audiobookshelf server.</Text>
           <Text fontSize={11} color={t.secondary}>Audio Nook keeps your sign-in in your keychain.</Text>
