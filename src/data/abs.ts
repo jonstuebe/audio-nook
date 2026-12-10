@@ -1,10 +1,9 @@
 // Audio Nook's data module: every call to the Audiobookshelf server, and the sign-in it keeps.
-// Ported from app/app.ts. The logic is unchanged; what changed is only how it reaches the host:
-// - `fetch` is nitro-networking's global (Exact's `exactTimeout` is dropped: no per-request timeout).
-// - `store` is the Keychain-backed store in store.ts (Exact's `secret.keep` grants).
-// - `storage` is MMKV plus NookAudio's native downloads (Exact's `storage.fs` and `exactBodyTo`).
-// - Exact's `Sources` table answered resources by name; `createAbs` binds it to a store and
-//   storage and exposes each source as a typed method (see the bottom of this file).
+// It reaches the host through two seams, so the tests can run it against the mock server:
+// - `store` is the Keychain-backed sign-in in store.ts;
+// - `storage` is MMKV plus NookAudio's native downloads.
+// `fetch` is nitro-networking's global. Each call is a named source; `createAbs` binds them to a
+// store and storage and exposes each as a typed method (see the bottom of this file).
 import * as offline from './offline'
 import { htmlToText } from './text'
 import type {
@@ -12,7 +11,7 @@ import type {
   Library, PlaySession, Reply, SearchResults, SeriesPage, Session, Storage, Store,
 } from './types'
 
-// The mock server (app/mock/server.ts, run with `bun app/mock/server.ts`).
+// The mock server (mock/server.ts, run with `bun run mock`).
 export const MOCK_SERVER = 'http://127.0.0.1:13378'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

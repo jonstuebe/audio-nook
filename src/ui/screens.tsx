@@ -1,5 +1,5 @@
-// The pages the sidebar chooses and the group pages a card pushes (app.contract's tab and route
-// bodies): Listen Now's shelves, a library's books, series, authors and collections, search,
+// The pages the sidebar chooses and the group pages a card pushes:
+// Listen Now's shelves, a library's books, series, authors and collections, search,
 // downloads, playlists, and an author's, series' or collection's books.
 import { useRef, useState } from 'react'
 import { Button, DesktopDialog, DesktopMenu, DesktopShell, type MenuItem } from 'nitro-ui-desktop'

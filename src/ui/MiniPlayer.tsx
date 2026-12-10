@@ -1,4 +1,4 @@
-// The Mini Player (MiniPlayer.swift in the Exact app): a small HUD window that floats above others
+// The Mini Player: a small HUD window that floats above others
 // with the cover, title, chapter, the native transport buttons, the position slider and speed.
 // It reads the main window's player through useSharedPlayer, since each window is its own React
 // tree.

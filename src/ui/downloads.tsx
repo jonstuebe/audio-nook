@@ -1,4 +1,4 @@
-// Downloads (app.contract's fetchTracks / sendQueued tasks): the kept books, a loop that moves the
+// Downloads: the kept books, a loop that moves the
 // one downloading on a track at a time, and the progress queue sent again every 30 s.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { DownloadInfo } from '../data/types'

@@ -21,7 +21,7 @@ export function imageFor(src: string): ImageLoader | undefined {
   return loader
 }
 
-/** A square cover with rounded corners and a soft shadow, as library.contract draws it. */
+/** A square cover with rounded corners and a soft shadow. */
 export function Cover({ src, size, radius = 6, shadow = true, title = '' }: { src: string; size: number; radius?: number; shadow?: boolean; title?: string }) {
   const t = useTheme()
   return (

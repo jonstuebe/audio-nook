@@ -1,4 +1,4 @@
-// The words app.contract and library.contract show for times, sizes and progress.
+// The words the app shows for times, sizes and progress.
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60

@@ -1,5 +1,5 @@
-// The player: one listening session at a time, played by NookAudio and synced to the server, as
-// app.contract's player state and actions did (session, sync every 15 s and on pause, close when
+// The player: one listening session at a time, played by NookAudio and synced to the server
+// (a session, synced every 15 s and on pause, closed when
 // another book starts, a renewed token when the audio stops loading).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { NookAudio } from 'app-nookaudio'

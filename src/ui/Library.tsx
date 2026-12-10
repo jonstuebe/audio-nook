@@ -1,4 +1,4 @@
-// Browsing pieces (library.contract), on AppKit views from NookKit: covers in an NSCollectionView
+// Browsing pieces, on AppKit views from NookKit: covers in an NSCollectionView
 // (a wrapping grid or a sideways shelf, with native selection, a Play button on hover, double-click
 // or Return to open, and a right-click menu), books in an NSTableView for the list layout, and the
 // page frames the screens share.

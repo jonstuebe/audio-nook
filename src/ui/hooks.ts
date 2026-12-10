@@ -4,7 +4,7 @@ import { useDesktopInteraction, type DesktopInteractionOptions } from 'nitro-ui-
 
 export type Resource<T> = { data: T | undefined; error: string; loading: boolean; reload: () => void }
 
-/** Loads `load()` whenever `deps` change (an Exact `resource`): the last answer stays while the next loads. */
+/** Loads `load()` whenever `deps` change: the last answer stays while the next loads. */
 export function useResource<T>(load: () => Promise<T>, deps: unknown[]): Resource<T> {
   const [state, setState] = useState<{ data: T | undefined; error: string; loading: boolean }>({ data: undefined, error: '', loading: true })
   const [tick, setTick] = useState(0)

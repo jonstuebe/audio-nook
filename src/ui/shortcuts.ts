@@ -1,4 +1,4 @@
-// The menu bar (app.contract's commands), laid out as a macOS media app's: Find in Edit; View for
+// The menu bar, laid out as a macOS media app's: Find in Edit; View for
 // the library's pages, grid or list, sort and filter (with checkmarks); Playback for play/pause,
 // skipping, chapters, speed and volume; Go for back and the sidebar's sections; and the Mini Player
 // in Window. Space plays and pauses except on the Search page, where a bare Space belongs to the

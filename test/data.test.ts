@@ -1,4 +1,4 @@
-// The data layer against the mock Audiobookshelf server (../app/mock), with the Keychain, MMKV
+// The data layer against the mock Audiobookshelf server (mock/server.ts, extended by test/mock.ts), with the Keychain, MMKV
 // and NookAudio's file calls swapped for memory and Bun's fetch. Runs with `bun test`.
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'

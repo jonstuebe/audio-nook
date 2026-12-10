@@ -1,4 +1,4 @@
-// A book's page (detail.contract): cover and facts, Play or Continue, Download and Mark as
+// A book's page: cover and facts, Play or Continue, Download and Mark as
 // Finished as push buttons, About, Information, the chapters as a table (double-click or Return
 // plays one), and more in the series and by the author as shelves.
 import { useState } from 'react'

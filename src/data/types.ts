@@ -1,4 +1,4 @@
-// The shapes the screens read, as app.contract declared them, and the two places data is kept.
+// The shapes the screens read, and the two places data is kept.
 
 /** Secrets: the server, the tokens, the user (the Keychain in the app; memory in tests). */
 export type Store = {

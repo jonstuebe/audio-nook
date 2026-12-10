@@ -1,4 +1,4 @@
-// The signed-in window (app.contract's library view): a sidebar of sections, libraries, browse
+// The signed-in window: a sidebar of sections, libraries, browse
 // pages and playlists; a toolbar with back, the library's Books/Series/Authors/Collections
 // switch, layout, sort and filter; and the page the sidebar and the stack choose. A book's
 // detail, the player, an author, a series or a collection push onto the stack.
@@ -192,7 +192,7 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
     layout, sort, filter, tab, rate: player.rate, playing: player.playing, hasSession: !!player.session,
   })
 
-  // The sidebar's rows, as sidebar.contract lists them.
+  // The sidebar's rows.
   const items = useMemo<SourceListItem[]>(() => {
     const rows: SourceListItem[] = [
       { id: 'top', label: 'Audio Nook', isSection: true },

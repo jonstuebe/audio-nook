@@ -2,7 +2,7 @@
 //
 // Every secret lives in one generic password (a JSON object under the service below), read once
 // at launch by `loadStore()` and written back after each change, so `get` stays synchronous as
-// app.ts's logic (refresh, sign-out) expects. nitro-keychain was tried first: it asks for the
+// abs.ts (refresh, sign-out) expects. nitro-keychain was tried first: it asks for the
 // data-protection keychain, which needs a team-signed entitlement a local build can't have.
 import { NookAudio } from 'app-nookaudio'
 

@@ -104,7 +104,7 @@ final class HybridNookAudio: HybridNookAudioSpec {
 
   // MARK: Keychain
   //
-  // A generic password in the login keychain, as the Exact app kept the sign-in. nitro-keychain
+  // A generic password in the login keychain. nitro-keychain
   // asks for the data-protection keychain, which needs a team-signed keychain-access-groups
   // entitlement that a locally signed build can't have.
 

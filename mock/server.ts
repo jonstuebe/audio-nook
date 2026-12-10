@@ -1,6 +1,5 @@
 // A mock Audiobookshelf server for Audio Nook's tests: fixture JSON and a generated tone.
-// `bun exact.mjs test` starts it at app.ts's local address (PORT); run it by hand with
-// `bun mock/server.ts` to point the app at it. It keeps everything in memory.
+// Run it with `bun run mock` (port 13378, or PORT) and sign in as reader / listen. It keeps everything in memory.
 //
 // Auth is ABS 3.x's (server/Auth.js, auth/TokenManager.js): /login answers `user.accessToken`, and
 // `user.refreshToken` when asked with `x-return-tokens: true`; access tokens are short-lived

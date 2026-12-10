@@ -1,12 +1,9 @@
 // Offline listening: books downloaded to disk, and listening progress queued until the server
-// can take it. Ported from app/offline.ts.
+// can take it.
 //
-// What changed from the Exact version: Exact's `storage.fs` (JSON files under app:/data) and
-// `fetch`'s `exactBodyTo` (a body written straight to a file) have no NitroUI equivalent. The
-// index and the progress queue are now JSON strings in MMKV (`storage.kv`), and each track and
+// The index and the progress queue are JSON strings in MMKV (`storage.kv`), and each track and
 // cover is fetched into its file by NookAudio's native URLSession download (`storage.files`), so
-// the bytes still never enter JavaScript. The logic (plan, one track per step, cancel, the queue
-// and its overtaken/taken checks) is unchanged.
+// the bytes never enter JavaScript.
 import type { Chapter, DownloadState, Storage } from './types'
 import { htmlToText } from './text'
 

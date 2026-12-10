@@ -1,4 +1,4 @@
-// Now Playing (player.contract): the cover, title and chapter, the position slider (NSSlider),
+// Now Playing: the cover, title and chapter, the position slider (NSSlider),
 // previous/next chapter and ±30 s around Play as NSButtons with SF Symbols, volume (NSSlider),
 // speed (NSPopUpButton) and the chapters as a table; and the small card the sidebar shows while a
 // book is loaded.
