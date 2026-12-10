@@ -93,8 +93,9 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
     })()
   }, [wake, refresh])
 
-  // Live progress twice a second while a book downloads.
-  const downloading = list.some((d) => d.state === 'downloading')
+  // Live progress twice a second while a book downloads or waits to: a queued book turns to
+  // downloading inside the loop's step, which only reads the list again once the track is done.
+  const downloading = list.some((d) => d.state === 'downloading' || d.state === 'queued')
   useEffect(() => {
     if (!downloading) return
     const timer = setInterval(() => { void refresh() }, 500)

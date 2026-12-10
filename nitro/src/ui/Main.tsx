@@ -232,7 +232,7 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
       .map((d) => ({
         id: d.id, title: d.title, cover: d.cover, state: d.state,
         status: downloadStatus(d, downloads.secondsLeft(d.id)),
-        progress: d.state === 'done' || d.state === 'failed' ? -2 : d.state === 'queued' && !d.received ? -1 : d.progress,
+        progress: d.state === 'done' || d.state === 'failed' ? -2 : d.progress, // queued: an empty bar, not a busy one
       }))
   }, [downloads])
   const showDownloads = popoverRows.length > 0

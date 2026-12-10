@@ -165,13 +165,16 @@ private final class DownloadsContent: NSView {
       for v in stack.arrangedSubviews { stack.removeArrangedSubview(v); v.removeFromSuperview() }
       for v in ordered {
         stack.addArrangedSubview(v)
-        v.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
+        // As wide as the clip view, not the popover: a legacy (always shown) scroller narrows it.
+        v.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
       }
     }
     for (i, v) in ordered.enumerated() { v.showsSeparator = i < ordered.count - 1 }
     empty.isHidden = !rows.isEmpty
     clear.isEnabled = rows.contains { $0.state == "done" || $0.state == "failed" }
     height.constant = CGFloat(max(1, min(rows.count, Self.maxRows))) * Self.rowHeight
+    // A scroller only once the rows overflow, so a short list keeps the full width.
+    scroll.hasVerticalScroller = rows.count > Self.maxRows
     layoutSubtreeIfNeeded()
   }
 
