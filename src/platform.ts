@@ -5,10 +5,11 @@ import { DesktopApp } from 'nitro-ui-desktop'
 import { MMKV } from 'nitro-mmkv'
 import { createAbs } from './data/abs'
 import { store } from './data/store'
-import { BUNDLE_ID, scoped } from './identity'
+import { BUNDLE_ID } from './identity'
 import type { Files, Storage } from './data/types'
 
-const kv = new MMKV({ id: scoped('audio-nook') })
+// Settings, the download index and the progress queue, in a store named for this copy's bundle ID.
+const kv = new MMKV({ id: BUNDLE_ID })
 
 /** ~/Library/Application Support/<bundle id>/downloads, the folder NookAudio used before. */
 const DOWNLOADS_ROOT = `${DesktopApp.getPath('appData')}/${BUNDLE_ID}/downloads`
@@ -30,7 +31,7 @@ const files: Files = {
 export const storage: Storage = { kv: { getString: (k) => kv.getString(k), set: (k, v) => kv.set(k, v) }, files }
 export const abs = createAbs(store, storage)
 
-/** View settings that outlive a relaunch (sort, layout, volume, speed…), as Exact's `persist` state. */
+/** View settings that outlive a relaunch (sort, layout, volume, speed…). */
 export const prefs = {
   get<T>(key: string, fallback: T): T {
     const raw = kv.getString(`pref.${key}`)
