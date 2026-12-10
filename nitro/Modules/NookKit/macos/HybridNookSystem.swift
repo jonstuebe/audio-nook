@@ -8,6 +8,8 @@ final class HybridNookSystem: HybridNookSystemSpec {
   nonisolated(unsafe) private static var listener: (any Callback<(), Void>)?
   nonisolated(unsafe) private static var observers: [NSObjectProtocol] = []
 
+  static func bundleIdentifier() throws -> String { Bundle.main.bundleIdentifier ?? "" }
+
   static func colors(dark: Bool) throws -> NookColors {
     let appearance = NSAppearance(named: dark ? .darkAqua : .aqua) ?? NSAppearance.currentDrawing()
     var result: NookColors?

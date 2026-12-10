@@ -6,9 +6,10 @@
 // data-protection keychain, which needs a team-signed entitlement a local build can't have.
 import { NookAudio } from 'app-nookaudio'
 
+import { BUNDLE_ID } from '../identity'
 import type { Store } from './types'
 
-const SERVICE = 'com.example.audionook.signin'
+const SERVICE = `${BUNDLE_ID}.signin`
 const ACCOUNT = 'audio-nook'
 
 let values: Record<string, string> = {}

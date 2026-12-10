@@ -6,6 +6,8 @@ export * from '#nitro/NookSystem'
 /** macOS's semantic colours, and word when the user changes them (accent, contrast). */
 @iOS({ language: 'swift', implementation: { className: 'HybridNookSystem' } })
 export declare class NookSystem extends HybridObject {
+  /** The running app's bundle identifier (Bundle.main), to tell a dev build from release. */
+  static bundleIdentifier(): string
   static colors(dark: boolean): NookColors
   static setOnColorsChange(listener?: () => void): void
   /** Hides or shows the app's main window (the one the NitroUI host opens), e.g. while signed out. */

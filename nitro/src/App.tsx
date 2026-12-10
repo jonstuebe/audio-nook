@@ -11,6 +11,10 @@ import { onSignedOut } from './ui/hooks'
 import { Main } from './ui/Main'
 import { SignIn, SIGN_IN_SIZE } from './ui/SignIn'
 import { useTheme } from './ui/theme'
+import { IS_DEV } from './identity'
+
+/** The dev build starts with the local mock server filled in (bun run mock, or test/mock.ts). */
+const DEV_SERVER = 'http://127.0.0.1:13378'
 
 type Session = ReturnType<typeof abs.session>
 
@@ -50,7 +54,7 @@ export function App() {
       },
       () => (
         <SignIn
-          initialServer={session.server}
+          initialServer={session.server || (IS_DEV ? DEV_SERVER : '')}
           recentServers={prefs.get<string[]>('recentServers', session.server ? [session.server] : [])}
           ended={session.ended}
           onCancel={() => DesktopApp.quit()}

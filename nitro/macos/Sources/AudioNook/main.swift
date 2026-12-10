@@ -15,8 +15,9 @@ final class AppDelegate: NitroUIAppDelegate {
     #if DEBUG
       registerDevLoader()
     #endif
+    // No NSApp.activate here: a launch from the Finder or the Dock is activated by macOS anyway,
+    // and one opened in the background (`open -g`, a login item) should stay behind.
     super.applicationDidFinishLaunching(notification)
-    NSApp.activate(ignoringOtherApps: true)
   }
 }
 

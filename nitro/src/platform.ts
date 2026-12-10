@@ -5,12 +5,13 @@ import { DesktopApp } from 'nitro-ui-desktop'
 import { MMKV } from 'nitro-mmkv'
 import { createAbs } from './data/abs'
 import { store } from './data/store'
+import { BUNDLE_ID, scoped } from './identity'
 import type { Files, Storage } from './data/types'
 
-const kv = new MMKV({ id: 'audio-nook' })
+const kv = new MMKV({ id: scoped('audio-nook') })
 
 /** ~/Library/Application Support/<bundle id>/downloads, the folder NookAudio used before. */
-const DOWNLOADS_ROOT = `${DesktopApp.getPath('appData')}/com.example.audionook/downloads`
+const DOWNLOADS_ROOT = `${DesktopApp.getPath('appData')}/${BUNDLE_ID}/downloads`
 
 /** The folder that holds a downloaded book's files (for Show in Finder). */
 export const downloadFolder = (id: string) => `${DOWNLOADS_ROOT}/${encodeURIComponent(id)}`

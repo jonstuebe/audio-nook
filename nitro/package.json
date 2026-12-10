@@ -21,11 +21,11 @@
   "scripts": {
     "postinstall": "nitro-ui prepare",
     "typecheck": "tsc --noEmit",
-    "macos": "nitro-ui-macos run",
+    "macos": "sh scripts/run-dev.sh",
     "macos:dev": "sh scripts/run-dev.sh",
     "macos:start": "nitro-ui-macos start",
     "macos:prepare": "nitro-ui-macos prepare",
-    "macos:build": "nitro-ui-macos build",
+    "macos:build": "sh scripts/build.sh",
     "macos:package": "nitro-ui-macos package",
     "mock": "bun ../app/mock/server.ts",
     "test": "bun test test"

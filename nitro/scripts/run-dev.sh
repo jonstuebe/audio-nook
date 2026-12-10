@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 server="${1:-http://localhost:8081}"
 app="macos/build/debug/Audio Nook.app"
 
-[ "${NOOK_SKIP_BUILD:-}" = 1 ] || bunx nitro-ui-macos build
+[ "${NOOK_SKIP_BUILD:-}" = 1 ] || sh scripts/build.sh
 
 identity="${NOOK_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' | head -n 1)}"
 if [ -n "$identity" ]; then
@@ -23,8 +23,15 @@ else
   echo "No Apple Development certificate found; the build stays signed ad hoc."
 fi
 
-pkill -x AudioNook 2>/dev/null || true
-# Launched directly, not through `open`, so the app's output (JS console included) lands in a log.
-log="macos/build/debug/AudioNook.log"
-nohup "$app/Contents/MacOS/AudioNook" -NitroUIDevServerURL "$server" > "$log" 2>&1 &
-echo "Launched; output in nitro/$log"
+# Only this dev build is replaced: an installed release copy (also AudioNook) is left running.
+pkill -f "build/debug/Audio Nook.app/Contents/MacOS/AudioNook" 2>/dev/null || true
+if [ "${NOOK_BACKGROUND:-}" = 1 ]; then
+  # Opened behind the front app, without taking the focus (for checks driven by accessibility).
+  open -g -n "$app" --args -NitroUIDevServerURL "$server"
+  echo "Opened in the background"
+else
+  # Launched directly, not through `open`, so the app's output (JS console included) lands in a log.
+  log="macos/build/debug/AudioNook.log"
+  nohup "$app/Contents/MacOS/AudioNook" -NitroUIDevServerURL "$server" > "$log" 2>&1 &
+  echo "Launched; output in nitro/$log"
+fi
