@@ -10,11 +10,11 @@ import { paragraphs } from '../data/text'
 import { abs, downloadFolder } from '../platform'
 import { Cover, imageFor } from './Cover'
 import { booksText, lengthText, percentText, sizeText } from './format'
-import { useResource, type Resource } from './hooks'
+import { usePaged, useResource, type Resource } from './hooks'
 import { AuthorGrid, BookGrid, BookTable, FillPage, GroupGrid, Message, Page, PageTitle, Shelf } from './Library'
 import type { Nav } from './Main'
 import { FILTERS } from './Main'
-import { useDownloads } from './downloads'
+import { downloadStatus, useDownloads } from './downloads'
 import { useTheme } from './theme'
 
 const PAGE = 48
@@ -58,38 +58,42 @@ export function HomeScreen({ home, nav }: { home: Resource<Home>; nav: Nav }) {
 export function BooksScreen({ nav, title, sort, filter, layout, onClearFilter }: {
   nav: Nav; title: string; sort: string; filter: string; layout: 'grid' | 'list'; onClearFilter: () => void
 }) {
-  const [pages, setPages] = useState(1)
-  const page = useResource(() => abs.libraryItems(nav.server, nav.libraryId, sort, filter, pages * PAGE), [nav.server, nav.libraryId, sort, filter, pages])
+  // Infinite scrolling: page 0 again whenever the library, sort or filter changes.
+  const p = usePaged(
+    (page) => abs.libraryItems(nav.server, nav.libraryId, sort, filter, PAGE, page).then((r) => ({ total: r.total, items: r.books })),
+    [nav.server, nav.libraryId, sort, filter],
+  )
   const filterLabel = FILTERS.find((f) => f.id === filter)?.label ?? ''
-  const d = page.data
   const header = (
-    <PageTitle title={title} subtitle={d ? (filter === 'all' ? booksText(d.total) : `${booksText(d.total)} · ${filterLabel}`) : ''}>
-      {d && d.books.length < d.total ? <Button title={page.loading ? 'Loading…' : 'Show More'} disabled={page.loading} onPress={() => setPages((n) => n + 1)} /> : null}
-    </PageTitle>
+    <PageTitle title={title} subtitle={p.loaded ? (filter === 'all' ? booksText(p.total) : `${booksText(p.total)} · ${filterLabel}`) : ''} />
   )
   return (
-    <FillPage header={header}>
-      <Loading r={page}>
-        {(p) =>
-          p.books.length === 0 ? (
-            filter !== 'all' ? (
-              <View layout={{ alignItems: 'center', gap: 10, paddingVertical: 40 }}>
-                <Message text={`No ${filterLabel} Books`} />
-                <Button title="Show All Books" onPress={onClearFilter} />
-              </View>
-            ) : <Message text="This library is empty." />
-          ) : layout === 'grid' ? <BookGrid books={p.books} actions={nav.actions} label={title} /> : <BookTable books={p.books} actions={nav.actions} label={title} />
-        }
-      </Loading>
+    <FillPage header={header} loadingMore={p.loadingMore}>
+      {!p.loaded ? <Message text={p.error || 'Loading…'} />
+        : p.items.length === 0 ? (
+          filter !== 'all' ? (
+            <View layout={{ alignItems: 'center', gap: 10, paddingVertical: 40 }}>
+              <Message text={`No ${filterLabel} Books`} />
+              <Button title="Show All Books" onPress={onClearFilter} />
+            </View>
+          ) : <Message text="This library is empty." />
+        ) : layout === 'grid'
+          ? <BookGrid key={`grid-${sort}-${filter}`} books={p.items} actions={nav.actions} label={title} onNearEnd={p.loadMore} />
+          : <BookTable key={`list-${sort}-${filter}`} books={p.items} actions={nav.actions} label={title} onNearEnd={p.loadMore} />}
     </FillPage>
   )
 }
 
 export function SeriesListScreen({ nav, title }: { nav: Nav; title: string }) {
-  const r = useResource(() => abs.seriesList(nav.server, nav.libraryId), [nav.server, nav.libraryId])
+  const p = usePaged(
+    (page) => abs.seriesList(nav.server, nav.libraryId, PAGE, page).then((r) => ({ total: r.total, items: r.cards })),
+    [nav.server, nav.libraryId],
+  )
   return (
-    <FillPage header={<PageTitle title="Series" subtitle={r.data ? `${r.data.length} series in ${title}` : ''} />}>
-      <Loading r={r}>{(list) => list.length ? <GroupGrid cards={list} label="Series" onOpen={(id) => nav.push({ kind: 'series', id })} /> : <Message text="No series in this library." />}</Loading>
+    <FillPage header={<PageTitle title="Series" subtitle={p.loaded ? `${p.total} series in ${title}` : ''} />} loadingMore={p.loadingMore}>
+      {!p.loaded ? <Message text={p.error || 'Loading…'} />
+        : p.items.length ? <GroupGrid cards={p.items} label="Series" onOpen={(id) => nav.push({ kind: 'series', id })} onNearEnd={p.loadMore} />
+          : <Message text="No series in this library." />}
     </FillPage>
   )
 }
@@ -104,10 +108,15 @@ export function AuthorsScreen({ nav, title }: { nav: Nav; title: string }) {
 }
 
 export function CollectionsScreen({ nav, title }: { nav: Nav; title: string }) {
-  const r = useResource(() => abs.collections(nav.server, nav.libraryId), [nav.server, nav.libraryId])
+  const p = usePaged(
+    (page) => abs.collections(nav.server, nav.libraryId, PAGE, page).then((r) => ({ total: r.total, items: r.cards })),
+    [nav.server, nav.libraryId],
+  )
   return (
-    <FillPage header={<PageTitle title="Collections" subtitle={r.data ? `${r.data.length} ${r.data.length === 1 ? 'collection' : 'collections'} in ${title}` : ''} />}>
-      <Loading r={r}>{(list) => list.length ? <GroupGrid cards={list} label="Collections" onOpen={(id) => nav.push({ kind: 'collection', id })} /> : <Message text="No collections in this library." />}</Loading>
+    <FillPage header={<PageTitle title="Collections" subtitle={p.loaded ? `${p.total} ${p.total === 1 ? 'collection' : 'collections'} in ${title}` : ''} />} loadingMore={p.loadingMore}>
+      {!p.loaded ? <Message text={p.error || 'Loading…'} />
+        : p.items.length ? <GroupGrid cards={p.items} label="Collections" onOpen={(id) => nav.push({ kind: 'collection', id })} onNearEnd={p.loadMore} />
+          : <Message text="No collections in this library." />}
     </FillPage>
   )
 }
@@ -238,7 +247,8 @@ export function DownloadsScreen({ nav }: { nav: Nav }) {
   const total = dl.list.filter((d) => d.state === 'done').reduce((s, d) => s + d.bytes, 0)
   const chosen = dl.list.find((d) => d.id === selected)
   const status = (d: (typeof dl.list)[number]) =>
-    d.state === 'downloading' ? `Downloading… ${percentText(d.progress)} (${d.tracksDone} of ${d.tracksTotal})` : d.state === 'failed' ? d.error || 'Failed' : `${percentText(d.listened)} listened`
+    d.state === 'done' ? `${percentText(d.listened)} listened` : downloadStatus(d, dl.secondsLeft(d.id))
+  const inFlight = (d: (typeof dl.list)[number]) => d.state !== 'done' && d.state !== 'failed'
   const page = useRef<ViewRef | null>(null)
   const reveal = (id: string) => {
     try { DesktopShell.revealInFileManager(downloadFolder(id)) } catch (e) { console.warn('[downloads] could not show in Finder', e) }
@@ -247,7 +257,7 @@ export function DownloadsScreen({ nav }: { nav: Nav }) {
   const remove = (id: string) => {
     const d = dl.list.find((x) => x.id === id)
     if (!d) return
-    if (d.state === 'downloading') { void dl.remove(id); return }
+    if (inFlight(d)) { void dl.remove(id); return }
     void DesktopDialog.showMessageBox({
       title: `Remove the download of “${d.title}”?`,
       message: `${d.bytes ? sizeText(d.bytes) : 'Its files'} will be deleted from this Mac. You can still stream it from the server.`,
@@ -263,9 +273,11 @@ export function DownloadsScreen({ nav }: { nav: Nav }) {
       { id: 'play', label: 'Play', enabled: d.state === 'done', onClick: () => nav.actions.play(d.id) },
       { id: 'detail', label: 'Show Details', onClick: () => nav.actions.open(d.id) },
       { type: 'separator' },
-      ...(d.state === 'failed' ? [{ id: 'retry', label: 'Retry Download', onClick: () => void dl.start(d.id) }] : []),
+      ...(d.state === 'failed' ? [{ id: 'retry', label: 'Retry Download', onClick: () => void dl.resume(d.id) }] : []),
+      ...(d.state === 'paused' ? [{ id: 'resume', label: 'Resume Download', onClick: () => void dl.resume(d.id) }] : []),
+      ...(d.state === 'downloading' || d.state === 'queued' ? [{ id: 'pause', label: 'Pause Download', onClick: () => void dl.pause(d.id) }] : []),
       ...(d.state === 'done' ? [{ id: 'finder', label: 'Show in Finder', onClick: () => reveal(d.id) }] : []),
-      { id: 'remove', label: d.state === 'downloading' ? 'Cancel Download' : 'Remove Download…', onClick: () => remove(d.id) },
+      { id: 'remove', label: inFlight(d) ? 'Cancel Download' : 'Remove Download…', onClick: () => remove(d.id) },
     ]
   }
   return (
@@ -283,7 +295,7 @@ export function DownloadsScreen({ nav }: { nav: Nav }) {
             columns={DOWNLOAD_COLUMNS}
             rows={dl.list.map((d) => ({
               id: d.id,
-              cells: [d.cover, d.title, d.author, status(d), d.state === 'downloading' ? String(d.progress) : '-1', d.bytes ? sizeText(d.bytes) : ''],
+              cells: [d.cover, d.title, d.author, status(d), inFlight(d) ? String(d.progress) : '-1', d.total ? sizeText(d.state === 'done' ? d.bytes : d.total) : ''],
             }))}
             selectedId={selected}
             rowHeight={30}
@@ -296,9 +308,10 @@ export function DownloadsScreen({ nav }: { nav: Nav }) {
           />
           <View layout={{ flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 10, justifyContent: 'flex-end' }}>
             <Button title="Play" disabled={chosen?.state !== 'done'} onPress={() => chosen && nav.actions.play(chosen.id)} />
-            {chosen?.state === 'failed' ? <Button title="Retry" onPress={() => void dl.start(chosen.id)} /> : null}
+            {chosen?.state === 'failed' || chosen?.state === 'paused' ? <Button title={chosen.state === 'failed' ? 'Retry' : 'Resume'} onPress={() => void dl.resume(chosen.id)} /> : null}
+            {chosen?.state === 'downloading' || chosen?.state === 'queued' ? <Button title="Pause" onPress={() => void dl.pause(chosen.id)} /> : null}
             <Button title="Show in Finder" disabled={chosen?.state !== 'done'} onPress={() => chosen && reveal(chosen.id)} />
-            <Button title={chosen?.state === 'downloading' ? 'Cancel Download' : 'Remove Download…'} disabled={!chosen} onPress={() => chosen && remove(chosen.id)} />
+            <Button title={chosen && inFlight(chosen) ? 'Cancel Download' : 'Remove Download…'} disabled={!chosen} onPress={() => chosen && remove(chosen.id)} />
           </View>
         </View>
       )}

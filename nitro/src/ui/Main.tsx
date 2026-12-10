@@ -3,16 +3,16 @@
 // switch, layout, sort and filter; and the page the sidebar and the stack choose. A book's
 // detail, the player, an author, a series or a collection push onto the stack.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DesktopDialog, PopUpButton, SourceList, WindowToolbar, type MenuItem, type SourceListItem, type ToolbarItemConfig } from 'nitro-ui-desktop'
+import { DesktopDialog, DesktopShell, PopUpButton, SourceList, WindowToolbar, type MenuItem, type SourceListItem, type ToolbarItemConfig } from 'nitro-ui-desktop'
 import { View, type ViewRef } from 'nitro-ui-renderer'
-import { EffectView, NookSystem } from 'app-nookkit'
-import type { Book, Library, Session } from '../data/types'
-import { abs, prefs } from '../platform'
+import { EffectView, NookSystem, type NookDownloadRow } from 'app-nookkit'
+import type { Book, DownloadInfo, Library, Session } from '../data/types'
+import { abs, downloadFolder, prefs } from '../platform'
 import { Icon } from './Cover'
 import { useResource } from './hooks'
 import { PlayerProvider, usePlayer } from './player'
 import { useTheme } from './theme'
-import { useDownloads, DownloadsProvider } from './downloads'
+import { downloadStatus, useDownloads, DownloadsProvider } from './downloads'
 import type { BookActions } from './Library'
 import { AuthorScreen, AuthorsScreen, BooksScreen, CollectionScreen, CollectionsScreen, DownloadsScreen, HomeScreen, PlaylistScreen, SearchScreen, SeriesListScreen, SeriesScreen } from './screens'
 import { DetailScreen } from './Detail'
@@ -127,6 +127,18 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
     else if (section === 'search' && beforeSearch) go(beforeSearch)
   }
 
+  // A book's download items, by where its download is.
+  const downloadItems = (id: string, d: DownloadInfo | undefined): MenuItem[] => {
+    if (!d) return [{ id: 'download', type: 'normal', label: 'Download', onClick: () => void downloads.start(id) }]
+    if (d.state === 'done') return [{ id: 'remove', type: 'normal', label: 'Remove Download', onClick: () => void downloads.remove(id) }]
+    return [
+      d.state === 'paused' || d.state === 'failed'
+        ? { id: 'resume-dl', type: 'normal', label: d.state === 'failed' ? 'Retry Download' : 'Resume Download', onClick: () => void downloads.resume(id) }
+        : { id: 'pause-dl', type: 'normal', label: 'Pause Download', onClick: () => void downloads.pause(id) },
+      { id: 'cancel-dl', type: 'normal', label: 'Cancel Download', onClick: () => void downloads.remove(id) },
+    ]
+  }
+
   const menu = (book: Book): MenuItem[] => {
     const d = downloads.byId[book.id]
     return [
@@ -136,9 +148,7 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
       book.progress >= 1
         ? { id: 'unfinish', type: 'normal', label: 'Mark as Not Finished', onClick: () => void abs.markFinished(book.id, false).then(refreshAll) }
         : { id: 'finish', type: 'normal', label: 'Mark as Finished', onClick: () => void abs.markFinished(book.id, true).then(refreshAll) },
-      d && d.state === 'done'
-        ? { id: 'remove', type: 'normal', label: 'Remove Download', onClick: () => void downloads.remove(book.id) }
-        : { id: 'download', type: 'normal', label: d ? 'Downloading…' : 'Download', enabled: !d, onClick: () => void downloads.start(book.id) },
+      ...downloadItems(book.id, d),
       { id: 's2', type: 'separator' },
       { id: 'author', type: 'normal', label: 'Go to Author', onClick: () => void abs.search(server, libraryId, book.author).then((r) => { const a = r.authors[0]; if (a) push({ kind: 'author', id: a.id }) }) },
       { id: 'series', type: 'normal', label: 'Show in Series', enabled: !!book.series, onClick: () => void abs.findSeries(book.id).then((s) => { if (s.id) push({ kind: 'series', id: s.id }) }) },
@@ -212,6 +222,36 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
           : section.startsWith('playlist:') ? (playlists.data ?? []).find((p) => `playlist:${p.id}` === section)?.name ?? 'Playlist'
             : libs.find((l) => l.id === libraryId)?.name ?? 'Library'
 
+  // The Downloads popover's rows: running, queued and paused first in queue order, then the
+  // finished and failed ones not yet cleared, newest first.
+  const popoverRows = useMemo<NookDownloadRow[]>(() => {
+    const order = (d: DownloadInfo) => (d.state === 'done' ? 2 : d.state === 'failed' ? 1 : 0)
+    return downloads.list
+      .filter((d) => !(d.state === 'done' && d.cleared))
+      .sort((a, b) => order(a) - order(b) || (order(a) === 0 ? a.addedAt - b.addedAt : b.finishedAt - a.finishedAt))
+      .map((d) => ({
+        id: d.id, title: d.title, cover: d.cover, state: d.state,
+        status: downloadStatus(d, downloads.secondsLeft(d.id)),
+        progress: d.state === 'done' || d.state === 'failed' ? -2 : d.state === 'queued' && !d.received ? -1 : d.progress,
+      }))
+  }, [downloads])
+  const showDownloads = popoverRows.length > 0
+  useEffect(() => { NookSystem.updateDownloadsPopover(popoverRows) }, [popoverRows])
+  useEffect(() => { if (!showDownloads) NookSystem.closeDownloadsPopover() }, [showDownloads])
+  // The toolbar button's ring: overall progress while anything is queued or downloading.
+  const ring = downloads.overall.total > 0 ? downloads.overall.received / downloads.overall.total : -1
+  useEffect(() => { NookSystem.setToolbarItemProgress('downloads', showDownloads ? ring : -1) }, [ring, showDownloads])
+  const onDownloadAction = (id: string, action: string) => {
+    if (action === 'clear') void downloads.clearFinished()
+    else if (action === 'pause') void downloads.pause(id)
+    else if (action === 'resume') void downloads.resume(id)
+    else if (action === 'cancel') void downloads.remove(id)
+    else if (action === 'show') { try { DesktopShell.revealInFileManager(downloadFolder(id)) } catch (e) { console.warn('[downloads] could not show in Finder', e) } }
+    else if (action === 'open') { NookSystem.closeDownloadsPopover(); push({ kind: 'item', id }) }
+  }
+  const downloadAction = useRef(onDownloadAction)
+  downloadAction.current = onDownloadAction
+
   const toolbar = useMemo<ToolbarItemConfig[]>(() => {
     const list: ToolbarItemConfig[] = [
       { id: 'flex1', kind: 'flexibleSpace' },
@@ -230,10 +270,13 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
     if (player.session && top?.kind !== 'player') {
       list.push({ id: 'nowplaying', kind: 'button', label: 'Now Playing', symbolName: 'waveform', tooltip: 'Show Now Playing' })
     }
+    // Downloads sits just left of Search, as in Safari, and like Safari's it appears once something
+    // has been downloaded and goes when the list is cleared.
+    if (showDownloads) list.push({ id: 'downloads', kind: 'button', label: 'Downloads', symbolName: 'arrow.down.circle', tooltip: 'Show Downloads' })
     // Search sits at the far right, as in Music and Mail.
     list.push({ id: 'search', kind: 'search', label: 'Search', placeholder: 'Search', searchValue: query, tooltip: 'Search the library' })
     return list
-  }, [canGoBack, inLibrary, tab, layout, sort, filter, player.session, top?.kind, query])
+  }, [canGoBack, inLibrary, tab, layout, sort, filter, player.session, top?.kind, query, showDownloads])
 
   let page: React.ReactNode
   if (top?.kind === 'item') page = <DetailScreen key={top.id} id={top.id} nav={nav} />
@@ -258,6 +301,7 @@ function Window({ session, onSignOut }: { session: Session; onSignOut: () => voi
         onItemPress={(id) => {
           if (id === 'back') back()
           if (id === 'nowplaying') push({ kind: 'player' })
+          if (id === 'downloads') NookSystem.toggleDownloadsPopover('downloads', popoverRows, (row, action) => downloadAction.current(row, action))
         }}
         onSegmentSelect={(id, i) => {
           if (id === 'layout') { const v = i === 1 ? 'list' : 'grid'; setLayout(v); prefs.set('layout', v); return }

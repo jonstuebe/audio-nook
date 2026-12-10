@@ -38,6 +38,36 @@ function Section({ t, title, trailing, children }: { t: Theme; title: string; tr
   )
 }
 
+/**
+ * Download, in the same spot as it moves through its states: a push button to start; while it
+ * downloads, a circular determinate progress indicator with the percentage and size, and
+ * borderless Pause and Cancel buttons (as Safari's and the App Store's downloads); Resume when
+ * paused; "Queued" behind another book; then Remove Download once it is on disk.
+ */
+function DownloadControl({ id, title }: { id: string; title: string }) {
+  const t = useTheme()
+  const dl = useDownloads()
+  const d = dl.byId[id]
+  if (!d) return <Button title="Download" symbolName="arrow.down.circle" accessibilityLabel={`Download ${title}`} onPress={() => void dl.start(id)} />
+  if (d.state === 'done') return <Button title="Remove Download" symbolName="trash" onPress={() => void dl.remove(id)} />
+  if (d.state === 'failed') return <Button title="Retry Download" symbolName="arrow.clockwise" tooltip={d.error} onPress={() => void dl.resume(id)} />
+  const paused = d.state === 'paused', queued = d.state === 'queued'
+  const pct = percentText(d.progress)
+  const status = queued ? (d.received ? `Queued · ${pct}` : 'Queued') : paused ? `Paused · ${pct}` : `${pct} · ${d.total ? `${sizeText(d.received)} of ${sizeText(d.total)}` : `${d.tracksDone} of ${d.tracksTotal} files`}`
+  return (
+    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 4 }}>
+      {queued && !d.received
+        ? <ProgressIndicator variant="spinner" indeterminate size="small" accessibilityLabel={`${title} is queued`} />
+        : <ProgressIndicator variant="spinner" value={d.progress} max={1} size="small" accessibilityLabel={`Download progress, ${pct}`} />}
+      <Text fontSize={11} color={t.secondary} numberOfLines={1}>{status}</Text>
+      {paused
+        ? <Button variant="borderless" symbolName="play.circle.fill" size="small" tooltip="Resume Download" accessibilityLabel="Resume Download" onPress={() => void dl.resume(id)} />
+        : <Button variant="borderless" symbolName="pause.circle.fill" size="small" tooltip="Pause Download" accessibilityLabel="Pause Download" onPress={() => void dl.pause(id)} />}
+      <Button variant="borderless" symbolName="xmark.circle.fill" size="small" tooltip="Cancel Download" accessibilityLabel="Cancel Download" onPress={() => void dl.remove(id)} />
+    </View>
+  )
+}
+
 const CHAPTER_COLUMNS = [
   { id: 'n', title: '#', width: 32, align: 'right', numeric: true, secondary: true },
   { id: 'title', title: 'Chapter', width: 300, grows: true },
@@ -56,7 +86,6 @@ export function DetailScreen({ id, nav }: { id: string; nav: Nav }) {
 
   const playingThis = player.session?.itemId === d.id
   const progress = playingThis && d.duration ? player.position / d.duration : d.progress
-  const kept = dl.byId[d.id]
   const paras = paragraphs(d.description)
   const facts = [d.genres.join(', '), d.publishedYear, lengthText(d.duration)].filter(Boolean).join(' · ')
   const playLabel = playingThis ? (player.playing ? 'Pause' : 'Resume') : progress > 0 && progress < 1 ? 'Continue' : progress >= 1 ? 'Play Again' : 'Play'
@@ -87,12 +116,7 @@ export function DetailScreen({ id, nav }: { id: string; nav: Nav }) {
           <View layout={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
             <Button title={player.loading === d.id ? 'Starting…' : playLabel} symbolName={playingThis && player.playing ? 'pause.fill' : 'play.fill'} variant="default" accessibilityLabel={playLabel}
               onPress={() => { if (playingThis) player.toggle(); else void player.play(d.id, progress >= 1 ? 0 : undefined) }} />
-            <Button
-              title={kept?.state === 'done' ? 'Remove Download' : kept?.state === 'downloading' ? `Downloading ${percentText(kept.progress)}` : kept?.state === 'failed' ? 'Retry Download' : 'Download'}
-              symbolName={kept?.state === 'done' ? 'trash' : 'arrow.down.circle'}
-              disabled={kept?.state === 'downloading'}
-              onPress={() => void (kept?.state === 'done' ? dl.remove(d.id) : dl.start(d.id))}
-            />
+            <DownloadControl id={d.id} title={d.title} />
             {playingThis ? <Button title="Now Playing" symbolName="waveform" onPress={() => nav.push({ kind: 'player' })} /> : null}
             <Button title={progress >= 1 ? 'Mark as Not Finished' : 'Mark as Finished'} symbolName="checkmark.circle" onPress={() => void abs.markFinished(d.id, progress < 1).then(r.reload)} />
           </View>

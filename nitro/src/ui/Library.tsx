@@ -2,7 +2,7 @@
 // (a wrapping grid or a sideways shelf, with native selection, a Play button on hover, double-click
 // or Return to open, and a right-click menu), books in an NSTableView for the list layout, and the
 // page frames the screens share.
-import { DesktopMenu, type MenuItem } from 'nitro-ui-desktop'
+import { DesktopMenu, ProgressIndicator, type MenuItem } from 'nitro-ui-desktop'
 import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
 import { Grid, Table, type NookGridItem, type NookTableColumn } from 'app-nookkit'
 import type { AuthorCard, Book, GroupCard } from '../data/types'
@@ -31,8 +31,8 @@ export function bookItem(book: Book, caption?: string): NookGridItem {
 }
 
 /** Covers of books: a grid that fills the page, or a shelf when `horizontal`. */
-export function BookGrid({ books, actions, horizontal = false, captions, label = 'Books' }: {
-  books: Book[]; actions: BookActions; horizontal?: boolean; captions?: (b: Book) => string; label?: string
+export function BookGrid({ books, actions, horizontal = false, captions, label = 'Books', onNearEnd }: {
+  books: Book[]; actions: BookActions; horizontal?: boolean; captions?: (b: Book) => string; label?: string; onNearEnd?: () => void
 }) {
   const byId = new Map(books.map((b) => [b.id, b]))
   return (
@@ -43,6 +43,7 @@ export function BookGrid({ books, actions, horizontal = false, captions, label =
       layout={horizontal ? undefined : { flex: 1 }}
       onActivate={actions.open}
       onPlay={actions.play}
+      onNearEnd={onNearEnd}
       onContextMenu={(id, at) => { const b = byId.get(id); if (b) DesktopMenu.showContextMenu(actions.menu(b), at) }}
     />
   )
@@ -59,7 +60,7 @@ const BOOK_COLUMNS: NookTableColumn[] = [
 ]
 
 /** Books as a table: cover, title, author, series, length and progress. */
-export function BookTable({ books, actions, scrollable = true, label = 'Books' }: { books: Book[]; actions: BookActions; scrollable?: boolean; label?: string }) {
+export function BookTable({ books, actions, scrollable = true, label = 'Books', onNearEnd }: { books: Book[]; actions: BookActions; scrollable?: boolean; label?: string; onNearEnd?: () => void }) {
   const byId = new Map(books.map((b) => [b.id, b]))
   return (
     <Table
@@ -74,13 +75,14 @@ export function BookTable({ books, actions, scrollable = true, label = 'Books' }
       accessibilityLabel={label}
       layout={scrollable ? { flex: 1 } : undefined}
       onActivate={actions.open}
+      onNearEnd={onNearEnd}
       onContextMenu={(id, at) => { const b = byId.get(id); if (b) DesktopMenu.showContextMenu(actions.menu(b), at) }}
     />
   )
 }
 
 /** Series, collections or playlists, each shown by its first cover. */
-export function GroupGrid({ cards, onOpen, horizontal = false, label }: { cards: GroupCard[]; onOpen: (id: string) => void; horizontal?: boolean; label: string }) {
+export function GroupGrid({ cards, onOpen, horizontal = false, label, onNearEnd }: { cards: GroupCard[]; onOpen: (id: string) => void; horizontal?: boolean; label: string; onNearEnd?: () => void }) {
   return (
     <Grid
       items={cards.map((c) => ({ id: c.id, title: c.name, subtitle: booksText(c.count), image: c.covers[0] ?? '', progress: -1 }))}
@@ -89,6 +91,7 @@ export function GroupGrid({ cards, onOpen, horizontal = false, label }: { cards:
       accessibilityLabel={label}
       layout={horizontal ? undefined : { flex: 1 }}
       onActivate={onOpen}
+      onNearEnd={onNearEnd}
     />
   )
 }
@@ -150,12 +153,24 @@ export function Page({ children }: { children: React.ReactNode }) {
 }
 
 /** A page with a fixed header over one view that scrolls itself: a grid or a table. */
-export function FillPage({ header, children }: { header: React.ReactNode; children: React.ReactNode }) {
+export function FillPage({ header, children, loadingMore = false }: { header: React.ReactNode; children: React.ReactNode; loadingMore?: boolean }) {
   const t = useTheme()
   return (
     <View layout={{ flex: 1 }} style={{ background: t.content }}>
       <View layout={{ paddingHorizontal: 28, paddingTop: 20 }}>{header}</View>
       <View layout={{ flex: 1 }}>{children}</View>
+      {loadingMore ? <LoadingMore /> : null}
+    </View>
+  )
+}
+
+/** The small spinner under a grid or list while its next page loads. */
+export function LoadingMore() {
+  const t = useTheme()
+  return (
+    <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 32 }}>
+      <ProgressIndicator variant="spinner" indeterminate size="small" accessibilityLabel="Loading more" />
+      <Text fontSize={11} color={t.secondary}>Loading more…</Text>
     </View>
   )
 }
