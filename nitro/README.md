@@ -53,7 +53,9 @@ cd nitro && MOCK_EXTRA_BOOKS=120 MOCK_THROTTLE_KBPS=256 bun test/mock.ts
 `MOCK_EXTRA_BOOKS` adds generated books to Audiobooks (each 10 minutes, about 9.6 MB), so the
 library pages. `MOCK_THROTTLE_KBPS` sends track audio at that rate with an ETag and honours Range
 requests, so a download takes about 40 seconds and can be paused and resumed.
-`GET /__mock/ranges` lists the Range headers asked for so far.
+`GET /__mock/ranges` lists the Range headers asked for so far. `GET /__mock/down?seconds=30`
+stops the server listening for that long and brings it back with what it knew (tokens, sessions,
+progress), to check that progress queued while it was away is sent once it answers.
 
 ### The dev build runs beside the installed app
 
@@ -151,6 +153,8 @@ NitroUI has no audio player, file system, download-to-file or usable keychain, s
 | `pauseDownload(job, resumeTo)` | `cancel(byProducingResumeData:)`, writing the data to `resumeTo`; answers false when the server gave none (no ETag or Range support), and the track then restarts on resume |
 | `downloadProgress(job)` | `{ received, expected }` from the task's `NSProgress`, read twice a second |
 | `cancelDownload(job)`, `removePath(path)` | Cancel a download; delete a file or folder |
+| `setQuitPlace(json)` | The place to keep if the app quits now, updated by the player on every tick, pause and seek. On `NSApplication.willTerminateNotification` it takes the player's own position and closes a streamed book's session (2 s limit, so quitting can't hang); what it couldn't send, and a downloaded book's place, goes to `progress-at-quit.json` for the next launch |
+| `takeText(path)` | Reads a file and deletes it (the next launch reads the quit file with it) |
 | `keychainGet/keychainSet/keychainDelete(service, account, …)` | A generic password in the login keychain |
 
 ## NookKit, the AppKit wrappers
@@ -194,6 +198,22 @@ app with all ten sizes; `art/app-icon-1024.png` and `art/app-icon.svg` are its s
 into `Contents/Resources` (`CFBundleIconFile`), so Finder, the Dock and the About panel show it in
 both Debug and Release builds. The sign-in window shows the same icon, loaded from the bundle
 (`ImageFactory.loadFromResources('AppIcon')`), as macOS sign-in panels do.
+
+## Listening progress
+
+Where you are in a book reaches Audiobookshelf in these cases:
+
+- **While playing**, every 15 s, and **on pause**, through the session's sync.
+- **Seeking while paused** (the scrubber, skip, chapters) is synced a second after the last seek,
+  so a drag sends one update (`src/data/seekSync.ts`).
+- **On quit**, NookAudio closes the session itself with the player's exact position, waiting at
+  most 2 s. If the server can't be reached, or the book is a downloaded one, the place is written
+  to `progress-at-quit.json` beside the downloads, and the next launch queues and sends it.
+- **Before the Mac sleeps**, the place is synced.
+- **When the server can't take it** (unreachable, or a session it forgot after a restart), the place
+  is queued as plain progress. The queue's count is updated at once, so it is retried every 30 s
+  until the server answers, and also at launch and when the Mac wakes. Each place is read back to
+  confirm the server kept it, and one another device has moved past since is dropped.
 
 ## Downloads
 

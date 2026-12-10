@@ -185,3 +185,14 @@ What it taught:
 25. **The Debug and Release builds share one bundle ID** (`macos/config.json` has one), so a dev
     build replaced the installed app through the single-instance lock. `scripts/dev-identity.sh`
     renames the Debug build after it is built.
+
+## Progress sync at quit
+
+26. **No quit event in JavaScript.** nitro-ui-desktop has `onPowerEvent` but no `willTerminate`,
+    and JS can't run once termination starts anyway. NookAudio keeps the last place in Swift and
+    sends the session's close from `NSApplication.willTerminateNotification` with a 2 s semaphore
+    wait; what it can't send is written to a file the next launch queues.
+27. **AVPlayer's `currentTime` lags a seek** until the seek completes, so a position read straight
+    after one (a quit, or the 250 ms tick) could report the old place. NookAudio answers the seek's
+    target until its completion handler runs.
+
