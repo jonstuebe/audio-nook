@@ -17,8 +17,10 @@ export const downloadFolder = (id: string) => `${DOWNLOADS_ROOT}/${encodeURIComp
 
 const files: Files = {
   root: DOWNLOADS_ROOT,
-  download: (job, url, headers, to) => NookAudio.download(job, url, Object.keys(headers), Object.values(headers), to),
+  download: (job, url, headers, to, resumeFrom) => NookAudio.download(job, url, Object.keys(headers), Object.values(headers), to, resumeFrom),
   cancel: (job) => NookAudio.cancelDownload(job),
+  pause: (job, resumeTo) => NookAudio.pauseDownload(job, resumeTo),
+  progress: (job) => NookAudio.downloadProgress(job),
   remove: (path) => NookAudio.removePath(path),
 }
 

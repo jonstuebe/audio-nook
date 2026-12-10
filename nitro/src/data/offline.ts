@@ -7,17 +7,20 @@
 // cover is fetched into its file by NookAudio's native URLSession download (`storage.files`), so
 // the bytes still never enter JavaScript. The logic (plan, one track per step, cancel, the queue
 // and its overtaken/taken checks) is unchanged.
-import type { Chapter, Storage } from './types'
+import type { Chapter, DownloadState, Storage } from './types'
 import { htmlToText } from './text'
 
 const INDEX = 'downloads.index'
 const QUEUE = 'progress.queue'
 
-export type Track = { remote: string; startOffset: number; duration: number; size: number; file: string; done: boolean; bytes: number }
+/** `resume`: the file of resume data a pause left for this track ('' for none); `partial`: the
+ * bytes it had then, shown while paused. */
+export type Track = { remote: string; startOffset: number; duration: number; size: number; file: string; done: boolean; bytes: number; resume?: string; partial?: number }
 export type Entry = {
   id: string; libraryId: string; title: string; author: string; narrator: string; description: string
   duration: number; chapters: Chapter[]; tracks: Track[]; cover: string
-  state: 'downloading' | 'done' | 'failed'; error: string; position: number
+  state: DownloadState; error: string; position: number
+  addedAt?: number; finishedAt?: number; cleared?: boolean
 }
 export type Queued = { libraryItemId: string; currentTime: number; duration: number; progress: number; isFinished: boolean; at?: number; base?: number }
 
@@ -58,15 +61,16 @@ const names = (v: unknown) => (Array.isArray(v) ? v.map((x) => (typeof x === 'st
 const dirOf = (storage: Storage, id: string) => `${storage.files.root}/${encodeURIComponent(id)}`
 
 /** Fetches a server path (or absolute URL) to a file with the current token; one retry after a refresh. */
-async function fetchTo(storage: Storage, signed: Signed, refresh: () => Promise<unknown>, job: string, path: string, to: string) {
+async function fetchTo(storage: Storage, signed: Signed, refresh: () => Promise<unknown>, job: string, path: string, to: string, resumeFrom = '') {
   const go = async () => {
     const s = await signed()
     const url = /^https?:/.test(path) ? path : `${s.server}${path}`
-    return storage.files.download(job, url, { authorization: `Bearer ${s.token}` }, to)
+    return storage.files.download(job, url, { authorization: `Bearer ${s.token}` }, to, resumeFrom)
   }
   const got = await go()
   if (got.status !== 401) return got
   await refresh()
+  resumeFrom = '' // used up by the first try
   return go()
 }
 
@@ -96,7 +100,9 @@ export async function plan(storage: Storage, authed: Authed, signed: Signed, ref
     all[id] = {
       id, libraryId: str(item.libraryId), title: str(m.title) || 'Untitled', author: names(m.authors) || str(m.authorName),
       narrator: names(m.narrators) || str(m.narratorName), description: htmlToText(str(m.description)),
-      duration: num(item.media.duration), cover, tracks, state: 'downloading', error: '',
+      duration: num(item.media.duration), cover, tracks, state: 'queued', error: '',
+      // Its place in the queue; asking again (a retry) keeps the place it had.
+      addedAt: all[id]?.addedAt ?? Date.now(), finishedAt: 0, cleared: false,
       // Where the listener is now, so the book opens there with no network.
       position: Math.max(all[id]?.position ?? 0, num(item.userMediaProgress?.currentTime)),
       chapters: (item.media.chapters ?? []).map((c, i) => ({ id: i, title: str(c.title) || `Chapter ${i + 1}`, start: num(c.start), end: num(c.end) })),
@@ -104,37 +110,89 @@ export async function plan(storage: Storage, authed: Authed, signed: Signed, ref
   })
 }
 
-/** Downloads a book's next track; `finished` once every track is on disk. */
+/** The book to download now: the one downloading, else the longest queued. '' when none. */
+export async function nextUp(storage: Storage): Promise<string> {
+  const all = Object.values(await index(storage))
+  const running = all.find((e) => e.state === 'downloading')
+  if (running) return running.id
+  const waiting = all.filter((e) => e.state === 'queued').sort((a, b) => (a.addedAt ?? 0) - (b.addedAt ?? 0))
+  return waiting[0]?.id ?? ''
+}
+
+/** Downloads a book's next track; `finished` once every track is on disk. A queued book starts. */
 export async function step(storage: Storage, signed: Signed, refresh: () => Promise<unknown>, id: string): Promise<{ finished: boolean }> {
   const entry = (await index(storage))[id]
-  if (!entry || entry.state !== 'downloading') return { finished: entry?.state === 'done' }
+  if (!entry || (entry.state !== 'downloading' && entry.state !== 'queued')) return { finished: entry?.state === 'done' }
   const at = entry.tracks.findIndex((t) => !t.done)
   if (at < 0) {
-    await update(storage, (all) => { if (all[id]) all[id].state = 'done' })
+    await update(storage, (all) => { if (all[id]) { all[id].state = 'done'; all[id].finishedAt = Date.now() } })
     return { finished: true }
   }
+  if (entry.state === 'queued') await update(storage, (all) => { if (all[id]?.state === 'queued') all[id].state = 'downloading' })
   const job = `dl-${nextJob++}`
   jobs.set(id, job)
-  let cancelled = false
+  const track = entry.tracks[at]
   try {
-    const res = await fetchTo(storage, signed, refresh, job, entry.tracks[at].remote, entry.tracks[at].file)
-    if (jobs.get(id) !== job) { cancelled = true; return { finished: false } }
+    const res = await fetchTo(storage, signed, refresh, job, track.remote, track.file, track.resume ?? '')
+    if (jobs.get(id) !== job) return { finished: false } // paused or cancelled meanwhile
     if (res.status < 200 || res.status >= 300) throw new Error(`The server answered ${res.status} for track ${at + 1}.`)
     const all = await update(storage, (all) => {
       const e = all[id]
       if (!e || e.state !== 'downloading') return // cancelled meanwhile
-      e.tracks[at] = { ...e.tracks[at], done: true, bytes: res.bytes, size: e.tracks[at].size || res.bytes }
-      if (e.tracks.every((t) => t.done)) e.state = 'done'
+      e.tracks[at] = { ...e.tracks[at], done: true, bytes: res.bytes, size: e.tracks[at].size || res.bytes, resume: '', partial: 0 }
+      if (e.tracks.every((t) => t.done)) { e.state = 'done'; e.finishedAt = Date.now() }
     })
     return { finished: all[id]?.state === 'done' }
   } catch (e) {
-    if (cancelled || jobs.get(id) !== job) return { finished: false }
+    if (jobs.get(id) !== job) return { finished: false }
     await update(storage, (all) => { if (all[id]) { all[id].state = 'failed'; all[id].error = (e as Error).message } })
     throw e
   } finally {
     if (jobs.get(id) === job) jobs.delete(id)
   }
 }
+
+/** Bytes on disk for a book: finished tracks, plus the one in flight (or what a pause kept). */
+export function received(storage: Storage, e: Entry): number {
+  const job = jobs.get(e.id)
+  const live = job ? storage.files.progress(job).received : 0
+  return e.tracks.reduce((sum, t, i) => {
+    if (t.done) return sum + t.bytes
+    const first = e.tracks.findIndex((x) => !x.done) === i
+    return sum + (first ? Math.min(t.size || Infinity, live || t.partial || 0) : 0)
+  }, 0)
+}
+
+/** Pauses a book's download, keeping the track in flight's resume data when the server allows. */
+export async function pause(storage: Storage, id: string): Promise<void> {
+  const entry = (await index(storage))[id]
+  if (!entry || (entry.state !== 'downloading' && entry.state !== 'queued')) return
+  const job = jobs.get(id)
+  jobs.delete(id) // the step's download now rejects as a pause, not a failure
+  // Paused before the task stops, so the loop that ran it doesn't pick the book up again.
+  await update(storage, (all) => { if (all[id]) all[id].state = 'paused' })
+  const at = entry.tracks.findIndex((t) => !t.done)
+  if (!job || at < 0) return
+  let partial = storage.files.progress(job).received
+  const to = `${entry.tracks[at].file}.resume`
+  const kept = await storage.files.pause(job, to).catch(() => false)
+  if (!kept) partial = 0 // nothing kept: the track starts over
+  await update(storage, (all) => {
+    const e = all[id]
+    if (e?.tracks[at]) e.tracks[at] = { ...e.tracks[at], resume: kept ? to : '', partial }
+  })
+}
+
+/** Puts a paused (or failed) download back in the queue, at the place it first had. */
+export const resume = (storage: Storage, id: string) =>
+  update(storage, (all) => {
+    const e = all[id]
+    if (e && (e.state === 'paused' || e.state === 'failed')) { e.state = 'queued'; e.error = '' }
+  })
+
+/** Hides finished downloads from the popover's list; the books stay on disk. */
+export const clearFinished = (storage: Storage) =>
+  update(storage, (all) => { for (const e of Object.values(all)) if (e.state === 'done') e.cleared = true })
 
 /** Stops a book's download, or removes a downloaded book, and deletes its files. */
 export async function remove(storage: Storage, id: string): Promise<void> {

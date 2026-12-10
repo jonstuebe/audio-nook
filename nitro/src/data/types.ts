@@ -17,9 +17,15 @@ export type KeyValue = {
 export type Files = {
   /** Absolute directory the downloads live under. */
   root: string
-  /** Fetches `url` straight into the file at `to`; answers the HTTP status and the bytes written. */
-  download(job: string, url: string, headers: Record<string, string>, to: string): Promise<{ status: number; bytes: number }>
+  /** Fetches `url` straight into the file at `to`; answers the HTTP status and the bytes written.
+   * `resumeFrom` names a file of resume data a pause left (or ''); it is used up either way. */
+  download(job: string, url: string, headers: Record<string, string>, to: string, resumeFrom: string): Promise<{ status: number; bytes: number }>
   cancel(job: string): void
+  /** Stops a download keeping what it has, its resume data written to `resumeTo`; false when
+   * nothing could be kept (the server takes no ranges). The download's promise rejects. */
+  pause(job: string, resumeTo: string): Promise<boolean>
+  /** Bytes of a running download so far (a resumed one counting what it had), and its size or 0. */
+  progress(job: string): { received: number; expected: number }
   remove(path: string): Promise<void>
 }
 
@@ -42,6 +48,7 @@ export type BookPage = { total: number; books: Book[] }
 export type Chapter = { id: number; title: string; start: number; end: number }
 export type AuthorCard = { id: string; name: string; image: string; count: number }
 export type GroupCard = { id: string; name: string; count: number; covers: string[] }
+export type GroupPage = { total: number; cards: GroupCard[] }
 export type Shelf = { id: string; label: string; kind: string; books: Book[]; series: GroupCard[]; authors: AuthorCard[] }
 export type Home = { shelves: Shelf[] }
 export type AuthorPage = { id: string; name: string; image: string; description: string; books: Book[]; series: GroupCard[] }
@@ -60,7 +67,15 @@ export type PlaySession = {
   id: string; itemId: string; title: string; author: string; cover: string; duration: number
   currentTime: number; chapters: Chapter[]; tracks: Track[]
 }
+/** `queued` waits its turn; one book at a time is `downloading`; `paused` keeps what it has. */
+export type DownloadState = 'queued' | 'downloading' | 'paused' | 'done' | 'failed'
 export type DownloadInfo = {
-  id: string; title: string; author: string; cover: string; duration: number; state: string; error: string
+  id: string; title: string; author: string; cover: string; duration: number; state: DownloadState; error: string
   tracksDone: number; tracksTotal: number; progress: number; listened: number; bytes: number
+  /** Bytes on disk so far, counting the track in flight, and the book's whole size (0 when unknown). */
+  received: number; total: number
+  /** When it was asked for and when it finished (ms since 1970; 0 when not yet). */
+  addedAt: number; finishedAt: number
+  /** Cleared from the Downloads popover's finished rows; still kept on disk. */
+  cleared: boolean
 }

@@ -8,7 +8,7 @@
 import * as offline from './offline'
 import { htmlToText } from './text'
 import type {
-  AuthorCard, AuthorPage, Book, BookPage, Chapter, CollectionPage, Detail, DownloadInfo, GroupCard, Home,
+  AuthorCard, AuthorPage, Book, BookPage, Chapter, CollectionPage, Detail, DownloadInfo, GroupCard, GroupPage, Home,
   Library, PlaySession, Reply, SearchResults, SeriesPage, Session, Storage, Store,
 } from './types'
 
@@ -296,7 +296,7 @@ const sources: Record<string, Src> = {
   trackUrls: ([paths], store) => (paths as string[]).map((p) => (/^(https?|app):/.test(p) ? p : withToken(store, p))),
 
   // Downloads: what is kept, and each step of fetching it (offline.ts).
-  downloads: async (_args, _store, storage) => Object.values(await offline.index(storage)).map(downloadInfo),
+  downloads: async (_args, _store, storage) => Object.values(await offline.index(storage)).map((e) => downloadInfo(storage, e)),
   startDownload: async ([id], store, storage): Promise<Reply> => {
     try {
       await offline.plan(storage, authedFor(store), signedFor(store), () => refreshAccess(store), id);
@@ -316,6 +316,19 @@ const sources: Record<string, Src> = {
     await offline.remove(storage, id);
     return ok;
   },
+  nextDownload: async (_args, _store, storage) => offline.nextUp(storage),
+  pauseDownload: async ([id], _store, storage): Promise<Reply> => {
+    await offline.pause(storage, id);
+    return ok;
+  },
+  resumeDownload: async ([id], _store, storage): Promise<Reply> => {
+    await offline.resume(storage, id);
+    return ok;
+  },
+  clearFinishedDownloads: async (_args, _store, storage): Promise<Reply> => {
+    await offline.clearFinished(storage);
+    return ok;
+  },
   pendingSync: async (_args, _store, storage) => ({ count: await offline.queued(storage) }),
   flushProgress: async (_args, store, storage) => ({ count: signedIn(store) ? await offline.flush(storage, authedFor(store)) : await offline.queued(storage) }),
 
@@ -329,15 +342,15 @@ const sources: Record<string, Src> = {
   // LibraryController.getLibraryItems: `sort`, `desc`, `filter` (group.<base64 value>, as
   // libraryFilters.decode reads it), `limit` and `page`; `total` counts what the filter keeps.
   // Downloaded is the app's own filter, answered from what is kept, with no network.
-  libraryItems: async ([server, libraryId, sort, filter, limit], store, storage) => {
+  libraryItems: async ([server, libraryId, sort, filter, limit, page = 0], store, storage) => {
     if (!server || !libraryId) return { total: 0, books: [] };
     if (filter === 'downloaded') {
       const kept = Object.values(await offline.index(storage)).filter((e) => e.libraryId === libraryId && e.state === 'done');
       const books = kept.map((e) => ({ id: e.id, title: e.title, author: e.author, cover: e.cover, duration: e.duration, progress: e.duration ? Math.min(1, e.position / e.duration) : 0, series: '' }));
-      return { total: books.length, books: sortLocally(books, sort) };
+      return { total: books.length, books: sortLocally(books, sort).slice(page * limit, page * limit + limit) };
     }
     const [key, desc] = SORTS[sort] ?? SORTS.title;
-    const query = new URLSearchParams({ sort: key, desc: desc ? '1' : '0', limit: String(limit), page: '0', minified: '1' });
+    const query = new URLSearchParams({ sort: key, desc: desc ? '1' : '0', limit: String(limit), page: String(page), minified: '1' });
     if (FILTERS[filter]) query.set('filter', `progress.${FILTERS[filter]}`);
     const [body, progress] = await Promise.all([
       api(store, `/api/libraries/${encodeURIComponent(libraryId)}/items?${query}`) as Promise<{ results?: Item[]; total?: number }>,
@@ -408,10 +421,13 @@ const sources: Record<string, Src> = {
   },
 
   // GET /api/libraries/:id/series: `{ results: [series + books], total }`.
-  seriesList: async ([server, libraryId], store) => {
-    if (!server || !libraryId) return [];
-    const body = (await api(store, `/api/libraries/${encodeURIComponent(libraryId)}/series?sort=name&limit=0`)) as { results?: SeriesBody[] };
-    return (body.results ?? []).map((x) => seriesCard(store, x));
+  // `limit` 0 asks for every series; else page `page` of `limit` (LibraryController.getAllSeriesForLibrary
+  // pages as the items do). A server that ignores the page answers everything, and `total` says so.
+  seriesList: async ([server, libraryId, limit = 0, page = 0], store) => {
+    if (!server || !libraryId) return { total: 0, cards: [] };
+    const body = (await api(store, `/api/libraries/${encodeURIComponent(libraryId)}/series?sort=name&limit=${limit}&page=${page}`)) as { results?: SeriesBody[]; total?: number };
+    const cards = (body.results ?? []).map((x) => seriesCard(store, x));
+    return { total: Math.max(num(body.total), cards.length), cards };
   },
 
   // A series in order: its name (GET /api/libraries/:id/series/:seriesId), and its books, the
@@ -431,10 +447,12 @@ const sources: Record<string, Src> = {
   },
 
   // GET /api/libraries/:id/collections and GET /api/collections/:id: `{ id, name, description, books }`.
-  collections: async ([server, libraryId], store) => {
-    if (!server || !libraryId) return [];
-    const body = (await api(store, `/api/libraries/${encodeURIComponent(libraryId)}/collections`)) as { results?: CollectionBody[] };
-    return (body.results ?? []).map((c) => ({ id: c.id, name: str(c.name), count: (c.books ?? []).length, covers: (c.books ?? []).slice(0, 3).map((b) => coverUrl(store, b.id)) }));
+  // Paged as the series are (LibraryController.getCollectionsForLibrary takes `limit` and `page`).
+  collections: async ([server, libraryId, limit = 0, page = 0], store) => {
+    if (!server || !libraryId) return { total: 0, cards: [] };
+    const body = (await api(store, `/api/libraries/${encodeURIComponent(libraryId)}/collections?limit=${limit}&page=${page}`)) as { results?: CollectionBody[]; total?: number };
+    const cards = (body.results ?? []).map((c) => ({ id: c.id, name: str(c.name), count: (c.books ?? []).length, covers: (c.books ?? []).slice(0, 3).map((b) => coverUrl(store, b.id)) }));
+    return { total: Math.max(num(body.total), cards.length), cards };
   },
   collection: async ([server, id], store) => {
     if (!server || !id) return { id: '', name: '', description: '', books: [] };
@@ -650,18 +668,20 @@ async function keepLocal(store: Store, storage: Storage, id: string, currentTime
   return ok;
 }
 
-function downloadInfo(e: offline.Entry) {
-  const total = e.tracks.reduce((s, t) => s + (t.size || 1), 0);
-  const done = e.tracks.reduce((s, t) => s + (t.done ? t.size || 1 : 0), 0);
+function downloadInfo(storage: Storage, e: offline.Entry): DownloadInfo {
+  const total = e.tracks.reduce((sum, t) => sum + t.size, 0);
+  const got = e.state === 'done' ? e.tracks.reduce((sum, t) => sum + t.bytes, 0) : offline.received(storage, e);
   return {
     id: e.id, title: e.title, author: e.author, cover: e.cover, duration: e.duration, state: e.state, error: e.error,
     tracksDone: e.tracks.filter((t) => t.done).length, tracksTotal: e.tracks.length,
-    progress: e.state === 'done' ? 1 : total ? done / total : 0,
+    // By bytes when the sizes are known, else by tracks.
+    progress: e.state === 'done' ? 1 : total ? Math.min(1, got / total) : e.tracks.filter((t) => t.done).length / Math.max(1, e.tracks.length),
     listened: e.duration ? Math.min(1, e.position / e.duration) : 0,
-    bytes: e.tracks.reduce((s, t) => s + t.bytes, 0),
+    bytes: e.tracks.reduce((sum, t) => sum + t.bytes, 0),
+    received: got, total: Math.max(total, got),
+    addedAt: e.addedAt ?? 0, finishedAt: e.finishedAt ?? 0, cleared: !!e.cleared,
   };
 }
-
 
 // Hermes has no `crypto.randomUUID`; a device id only needs to be unique, not secret.
 function uuid(): string {
@@ -686,18 +706,22 @@ export function createAbs(store: Store, storage: Storage) {
     startDownload: (id: string) => call<Reply>('startDownload', id),
     downloadNext: (id: string) => call<Reply & { finished: boolean }>('downloadNext', id),
     removeDownload: (id: string) => call<Reply>('removeDownload', id),
+    nextDownload: () => call<string>('nextDownload'),
+    pauseDownload: (id: string) => call<Reply>('pauseDownload', id),
+    resumeDownload: (id: string) => call<Reply>('resumeDownload', id),
+    clearFinishedDownloads: () => call<Reply>('clearFinishedDownloads'),
     pendingSync: () => call<{ count: number }>('pendingSync'),
     flushProgress: () => call<{ count: number }>('flushProgress'),
     libraries: (server: string) => call<Library[]>('libraries', server),
-    libraryItems: (server: string, libraryId: string, sort: string, filter: string, limit: number) => call<BookPage>('libraryItems', server, libraryId, sort, filter, limit),
+    libraryItems: (server: string, libraryId: string, sort: string, filter: string, limit: number, page = 0) => call<BookPage>('libraryItems', server, libraryId, sort, filter, limit, page),
     home: (server: string, libraryId: string) => call<Home>('home', server, libraryId),
     markFinished: (id: string, finished: boolean) => call<Reply>('markFinished', id, finished),
     findSeries: (id: string) => call<{ id: string; name: string }>('findSeries', id),
     authors: (server: string, libraryId: string) => call<AuthorCard[]>('authors', server, libraryId),
     author: (server: string, id: string) => call<AuthorPage>('author', server, id),
-    seriesList: (server: string, libraryId: string) => call<GroupCard[]>('seriesList', server, libraryId),
+    seriesList: (server: string, libraryId: string, limit = 0, page = 0) => call<GroupPage>('seriesList', server, libraryId, limit, page),
     series: (server: string, libraryId: string, id: string) => call<SeriesPage>('series', server, libraryId, id),
-    collections: (server: string, libraryId: string) => call<GroupCard[]>('collections', server, libraryId),
+    collections: (server: string, libraryId: string, limit = 0, page = 0) => call<GroupPage>('collections', server, libraryId, limit, page),
     collection: (server: string, id: string) => call<CollectionPage>('collection', server, id),
     playlists: (server: string) => call<GroupCard[]>('playlists', server),
     playlist: (server: string, id: string) => call<CollectionPage>('playlist', server, id),

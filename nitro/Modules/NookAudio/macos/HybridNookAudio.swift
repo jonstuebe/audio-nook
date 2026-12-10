@@ -26,16 +26,33 @@ final class HybridNookAudio: HybridNookAudioSpec {
 
   // MARK: Files
 
-  static func download(job: String, url: String, headerNames: [String], headerValues: [String], to: String) throws -> any Promise<NookDownloadResult> {
+  static func download(job: String, url: String, headerNames: [String], headerValues: [String], to: String, resumeFrom: String) throws -> any Promise<NookDownloadResult> {
     guard let remote = URL(string: url) else { throw RuntimeError("Not a URL: '\(url)'.") }
     var request = URLRequest(url: remote, timeoutInterval: 600)
     for (name, value) in zip(headerNames, headerValues) { request.setValue(value, forHTTPHeaderField: name) }
     let target = URL(fileURLWithPath: to)
+    // Resume data is used once: read and deleted before the task starts.
+    var resumeData: Data?
+    if !resumeFrom.isEmpty, FileManager.default.fileExists(atPath: resumeFrom) {
+      resumeData = try? Data(contentsOf: URL(fileURLWithPath: resumeFrom))
+      try? FileManager.default.removeItem(atPath: resumeFrom)
+    }
     return .async {
       try await withCheckedThrowingContinuation { (done: CheckedContinuation<NookDownloadResult, Error>) in
-        let task = URLSession.shared.downloadTask(with: request) { temp, response, error in
+        @Sendable func handle(_ temp: URL?, _ response: URLResponse?, _ error: Error?, resumed: Bool) {
+          if let error {
+            // Resume data the server or the system can no longer honour (the partial file was
+            // cleaned up, the file changed): start the track over, unless this was a cancel.
+            let ns = error as NSError
+            if resumed, !(ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled), !Downloads.shared.wasStopped(job) {
+              let fresh = URLSession.shared.downloadTask(with: request) { t, r, e in handle(t, r, e, resumed: false) }
+              Downloads.shared.start(job, fresh)
+              return
+            }
+            Downloads.shared.finish(job)
+            return done.resume(throwing: error)
+          }
           Downloads.shared.finish(job)
-          if let error { return done.resume(throwing: error) }
           let status = (response as? HTTPURLResponse)?.statusCode ?? 0
           guard let temp, (200..<300).contains(status) else {
             return done.resume(returning: NookDownloadResult(status: Double(status), bytes: 0))
@@ -51,12 +68,32 @@ final class HybridNookAudio: HybridNookAudioSpec {
             done.resume(throwing: error)
           }
         }
+        let task: URLSessionDownloadTask
+        if let resumeData {
+          task = URLSession.shared.downloadTask(withResumeData: resumeData) { t, r, e in handle(t, r, e, resumed: true) }
+        } else {
+          task = URLSession.shared.downloadTask(with: request) { t, r, e in handle(t, r, e, resumed: false) }
+        }
         Downloads.shared.start(job, task)
       }
     }
   }
 
   static func cancelDownload(job: String) throws { Downloads.shared.cancel(job) }
+
+  static func pauseDownload(job: String, resumeTo: String) throws -> any Promise<Bool> {
+    return .async {
+      guard let data = await Downloads.shared.pause(job) else { return false }
+      let url = URL(fileURLWithPath: resumeTo)
+      try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try data.write(to: url, options: .atomic)
+      return true
+    }
+  }
+
+  static func downloadProgress(job: String) throws -> NookDownloadProgress {
+    Downloads.shared.progress(job)
+  }
 
   static func removePath(path: String) throws -> any Promise<Void> {
     return .async {
@@ -100,20 +137,38 @@ final class HybridNookAudio: HybridNookAudioSpec {
   }
 }
 
-/// Running downloads by job, so a cancel can find its task.
+/// Running downloads by job, so a cancel, a pause or a progress read can find its task.
 private final class Downloads: @unchecked Sendable {
   static let shared = Downloads()
   private let lock = NSLock()
   private var tasks: [String: URLSessionDownloadTask] = [:]
+  private var stopped: Set<String> = []
 
   func start(_ job: String, _ task: URLSessionDownloadTask) {
-    lock.lock(); tasks[job] = task; lock.unlock()
+    lock.lock(); tasks[job] = task; stopped.remove(job); lock.unlock()
     task.resume()
   }
-  func finish(_ job: String) { lock.lock(); tasks[job] = nil; lock.unlock() }
+  func finish(_ job: String) { lock.lock(); tasks[job] = nil; stopped.remove(job); lock.unlock() }
+  /// Whether the job was cancelled or paused on purpose (so a failed resume isn't retried).
+  func wasStopped(_ job: String) -> Bool { lock.lock(); defer { lock.unlock() }; return stopped.contains(job) }
   func cancel(_ job: String) {
-    lock.lock(); let task = tasks.removeValue(forKey: job); lock.unlock()
+    lock.lock(); let task = tasks.removeValue(forKey: job); if task != nil { stopped.insert(job) }; lock.unlock()
     task?.cancel()
+  }
+  func pause(_ job: String) async -> Data? {
+    lock.lock(); let task = tasks[job]; if task != nil { stopped.insert(job) }; lock.unlock()
+    guard let task else { return nil }
+    return await withCheckedContinuation { (done: CheckedContinuation<Data?, Never>) in
+      task.cancel(byProducingResumeData: { data in done.resume(returning: data) })
+    }
+  }
+  func progress(_ job: String) -> NookDownloadProgress {
+    lock.lock(); let task = tasks[job]; lock.unlock()
+    guard let task else { return NookDownloadProgress(received: 0, expected: 0) }
+    // The task's NSProgress counts what a resumed download already had; the byte counters don't.
+    let p = task.progress
+    let expected = p.totalUnitCount > 0 ? Double(p.totalUnitCount) : max(0, Double(task.countOfBytesExpectedToReceive))
+    return NookDownloadProgress(received: Double(max(p.completedUnitCount, task.countOfBytesReceived)), expected: expected)
   }
 }
 

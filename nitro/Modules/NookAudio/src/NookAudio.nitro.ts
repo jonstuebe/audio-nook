@@ -17,6 +17,13 @@ export interface NookPlayerState {
   error: string
 }
 
+export interface NookDownloadProgress {
+  /** Bytes of this file on disk so far, counting what a resumed download already had. */
+  received: number
+  /** The file's full size when the server said it, else 0. */
+  expected: number
+}
+
 export interface NookDownloadResult {
   /** The HTTP status the server answered. */
   status: number
@@ -42,10 +49,18 @@ export declare class NookAudio extends HybridObject {
   /** Fills Control Center's Now Playing and answers the media keys (play, pause, skip ±30 s). */
   static setNowPlaying(title: string, artist: string, duration: number): void
 
-  /** Fetches `url` into the file `to` (parent directories created, an old file replaced). */
-  static download(job: string, url: string, headerNames: string[], headerValues: string[], to: string): Promise<NookDownloadResult>
+  /** Fetches `url` into the file `to` (parent directories created, an old file replaced).
+   * `resumeFrom` names a file of URLSession resume data a pause left (or ''): the download carries
+   * on from there, and starts over when the data can't be used. The file is used up either way. */
+  static download(job: string, url: string, headerNames: string[], headerValues: string[], to: string, resumeFrom: string): Promise<NookDownloadResult>
   /** Cancels a download started with this `job`; its promise rejects. */
   static cancelDownload(job: string): void
+  /** Stops a download keeping what it has: the resume data goes to the file `resumeTo`. Answers
+   * false when the server gave nothing to resume from (no ranges, no validator); the promise of
+   * the download rejects either way. */
+  static pauseDownload(job: string, resumeTo: string): Promise<boolean>
+  /** How far a running download has got; zeros when no download has this job. */
+  static downloadProgress(job: string): NookDownloadProgress
   /** Deletes a file or a directory and what is in it; nothing when it is missing. */
   static removePath(path: string): Promise<void>
 
