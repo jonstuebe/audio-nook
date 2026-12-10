@@ -63,3 +63,17 @@ export interface NookColors {
   unemphasizedSelectedContentBackground: string
   shadow: string
 }
+
+/** One row of the Downloads popover. */
+export interface NookDownloadRow {
+  id: string
+  title: string
+  /** The line under the bar: "12.4 MB of 30 MB · 2 min left", "Paused · 41%", "18.2 MB". */
+  status: string
+  /** Cover URL or file path. */
+  cover: string
+  /** 0…1 for a bar; -1 for an indeterminate (queued) bar; -2 for none (finished, failed). */
+  progress: number
+  /** 'downloading' | 'queued' | 'paused' | 'done' | 'failed': which buttons the row offers. */
+  state: string
+}

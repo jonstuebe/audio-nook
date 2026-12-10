@@ -324,6 +324,14 @@ final class HybridNookGrid: HybridNookGridSpec {
   private var onActivateListener: (any Callback<String, Void>)?
   private var onPlayListener: (any Callback<String, Void>)?
   private var onMenuListener: (any Callback<(String, Double, Double), Void>)?
+  private var onNearEndListener: (any Callback<(), Void>)?
+  private lazy var nearEnd: NookNearEndWatcher = {
+    let w = NookNearEndWatcher(scroll)
+    w.onNearEnd = { [weak self] in
+      do { try self?.onNearEndListener?.callSync() } catch { NookKitSupport.report(error) }
+    }
+    return w
+  }()
 
   var items: [NookGridItem] = [] {
     didSet {
@@ -334,6 +342,7 @@ final class HybridNookGrid: HybridNookGridSpec {
       grid.reloadData()
       applySelection()
       applying = false
+      if onNearEndListener != nil { nearEnd.contentChanged() }
     }
   }
   var itemWidth: Double = 128 { didSet { metrics.width = CGFloat(itemWidth); applyLayout() } }
@@ -469,12 +478,17 @@ final class HybridNookGrid: HybridNookGridSpec {
   func setOnActivate(listener: (any Callback<String, Void>)?) throws { onActivateListener = listener }
   func setOnPlay(listener: (any Callback<String, Void>)?) throws { onPlayListener = listener }
   func setOnContextMenu(listener: (any Callback<(String, Double, Double), Void>)?) throws { onMenuListener = listener }
+  func setOnNearEnd(listener: (any Callback<(), Void>)?) throws {
+    onNearEndListener = listener
+    if listener != nil { nearEnd.contentChanged() }
+  }
 
   deinit {
     onSelectListener = nil
     onActivateListener = nil
     onPlayListener = nil
     onMenuListener = nil
+    onNearEndListener = nil
     NookKitSupport.onMainThread { [grid, proxy, playTargets] in
       withExtendedLifetime((proxy, playTargets)) {
         grid.onActivate = nil

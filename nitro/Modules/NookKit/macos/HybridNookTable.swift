@@ -97,6 +97,14 @@ final class HybridNookTable: HybridNookTableSpec {
   private var onSelectListener: (any Callback<String, Void>)?
   private var onActivateListener: (any Callback<String, Void>)?
   private var onMenuListener: (any Callback<(String, Double, Double), Void>)?
+  private var onNearEndListener: (any Callback<(), Void>)?
+  private lazy var nearEnd: NookNearEndWatcher = {
+    let w = NookNearEndWatcher(scroll)
+    w.onNearEnd = { [weak self] in
+      do { try self?.onNearEndListener?.callSync() } catch { NookKitSupport.report(error) }
+    }
+    return w
+  }()
 
   var columns: [NookTableColumn] = [] { didSet { rebuildColumns() } }
   var rows: [NookTableRow] = [] {
@@ -106,6 +114,7 @@ final class HybridNookTable: HybridNookTableSpec {
       applySelection()
       applying = false
       layoutNode.markDirty()
+      if onNearEndListener != nil { nearEnd.contentChanged() }
     }
   }
   var selectedId: String? = nil { didSet { applying = true; applySelection(); applying = false } }
@@ -302,12 +311,17 @@ final class HybridNookTable: HybridNookTableSpec {
   func setOnSelect(listener: (any Callback<String, Void>)?) throws { onSelectListener = listener }
   func setOnActivate(listener: (any Callback<String, Void>)?) throws { onActivateListener = listener }
   func setOnContextMenu(listener: (any Callback<(String, Double, Double), Void>)?) throws { onMenuListener = listener }
+  func setOnNearEnd(listener: (any Callback<(), Void>)?) throws {
+    onNearEndListener = listener
+    if listener != nil { nearEnd.contentChanged() }
+  }
 
   deinit {
     if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
     onSelectListener = nil
     onActivateListener = nil
     onMenuListener = nil
+    onNearEndListener = nil
     NookKitSupport.onMainThread { [table, proxy, actionProxy] in
       withExtendedLifetime((proxy, actionProxy)) {
         table.onMenu = nil

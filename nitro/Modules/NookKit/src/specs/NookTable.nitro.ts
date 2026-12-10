@@ -21,5 +21,8 @@ export declare class NookTable extends View {
   /** Double-click or Return. */
   setOnActivate(listener?: (id: string) => void): void
   /** Right-click on a row, at x, y in the table's coordinates. */
+  /** Called when scrolling comes within a screen of the end (or the rows don't fill the view), once
+   * per content height: for loading the next page. */
+  setOnNearEnd(listener?: () => void): void
   setOnContextMenu(listener?: (id: string, x: number, y: number) => void): void
 }

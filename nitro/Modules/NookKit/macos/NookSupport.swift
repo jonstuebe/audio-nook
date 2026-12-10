@@ -99,3 +99,42 @@ final class NookImages {
     }.resume()
   }
 }
+
+/// Watches a scroll view and calls `onNearEnd` once the visible part comes within one screen of
+/// the bottom of its content (or the content doesn't fill it), for infinite scrolling. It calls
+/// once per content height: new rows (taller content) arm it again.
+final class NookNearEndWatcher {
+  var onNearEnd: (() -> Void)?
+  private weak var scroll: NSScrollView?
+  private var observers: [NSObjectProtocol] = []
+  private var firedAtHeight: CGFloat = -1
+
+  init(_ scroll: NSScrollView) {
+    self.scroll = scroll
+    scroll.contentView.postsBoundsChangedNotifications = true
+    scroll.contentView.postsFrameChangedNotifications = true
+    let check: (Notification) -> Void = { [weak self] _ in self?.check() }
+    observers.append(NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main, using: check))
+    observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: .main, using: check))
+  }
+
+  /// Checks again on the next turn, after the new content has laid out.
+  func contentChanged() {
+    DispatchQueue.main.async { [weak self] in self?.check() }
+  }
+
+  func check() {
+    guard let onNearEnd, let scroll, let doc = scroll.documentView else { return }
+    let visible = scroll.contentView.bounds
+    guard visible.height > 0 else { return }
+    let height = doc.frame.height
+    let left = height - visible.maxY
+    guard left <= visible.height, height != firedAtHeight else { return }
+    firedAtHeight = height
+    onNearEnd()
+  }
+
+  deinit {
+    for o in observers { NotificationCenter.default.removeObserver(o) }
+  }
+}

@@ -1,5 +1,5 @@
 import { iOS, type HybridObject } from 'nitro-core'
-import type { NookColors } from './NookTypes'
+import type { NookColors, NookDownloadRow } from './NookTypes'
 
 export * from '#nitro/NookSystem'
 
@@ -24,4 +24,21 @@ export declare class NookSystem extends HybridObject {
   static routeBareKeyEquivalents(): void
   /** Focuses the key window's toolbar search field (Edit ▸ Find, ⌘F). nitro-ui-desktop has no focus call for it. */
   static focusToolbarSearch(): void
+
+  /**
+   * Opens (or, when open, closes) an NSPopover of downloads under the toolbar item `toolbarItemId`
+   * (a WindowToolbar item's id), as Safari's downloads button does. Each row offers Pause or
+   * Resume, Cancel, and Show in Finder once finished; the header has Clear for finished rows.
+   * `onAction` gets a row's id and 'pause' | 'resume' | 'cancel' | 'show' | 'open', or ('', 'clear').
+   * nitro-ui-desktop has no popover.
+   */
+  static toggleDownloadsPopover(toolbarItemId: string, rows: NookDownloadRow[], onAction: (id: string, action: string) => void): void
+  /** New rows for the popover while it is open; nothing when it is closed. */
+  static updateDownloadsPopover(rows: NookDownloadRow[]): void
+  static closeDownloadsPopover(): void
+  /**
+   * Draws overall progress on a toolbar button: a ring around a down arrow in the accent colour,
+   * for 0…1; below 0 puts back the item's plain symbol. Survives the toolbar's rebuilds.
+   */
+  static setToolbarItemProgress(toolbarItemId: string, progress: number): void
 }

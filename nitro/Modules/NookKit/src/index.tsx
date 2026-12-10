@@ -6,10 +6,10 @@ import { NookEffectView as NativeEffectView } from './specs/NookEffectView.nitro
 import { NookGrid as NativeGrid } from './specs/NookGrid.nitro'
 import { NookTable as NativeTable } from './specs/NookTable.nitro'
 import { NookTextField as NativeTextField } from './specs/NookTextField.nitro'
-import type { NookColors, NookGridItem, NookTableColumn, NookTableRow } from './specs/NookTypes'
+import type { NookColors, NookDownloadRow, NookGridItem, NookTableColumn, NookTableRow } from './specs/NookTypes'
 
 export { NookSystem } from './specs/NookSystem.nitro'
-export type { NookColors, NookGridItem, NookTableColumn, NookTableRow }
+export type { NookColors, NookDownloadRow, NookGridItem, NookTableColumn, NookTableRow }
 
 type NoChildren = Omit<SharedViewProps, 'children'>
 
@@ -135,18 +135,21 @@ export interface TableProps extends NoChildren {
   onSelect?: (id: string) => void
   onActivate?: (id: string) => void
   onContextMenu?: (id: string, at: { x: number; y: number; view: NativeTable }) => void
+  /** Scrolling came within a screen of the end: load the next page. Give it from the first render. */
+  onNearEnd?: () => void
 }
 
 /** A native table (NSTableView). */
 export function Table(props: TableProps) {
-  const { columns, rows, selectedId, headerVisible = true, rowHeight = 24, scrollable = true, alternatingRows = false, accessibilityLabel, onSelect, onActivate, onContextMenu, ...rest } = props
+  const { columns, rows, selectedId, headerVisible = true, rowHeight = 24, scrollable = true, alternatingRows = false, accessibilityLabel, onSelect, onActivate, onContextMenu, onNearEnd, ...rest } = props
   const latest = useLatest(props)
   const attach = useCallback((v: NativeTable | null) => {
     if (!v) return
     v.setOnSelect((id) => latest.current.onSelect?.(id))
     v.setOnActivate((id) => latest.current.onActivate?.(id))
     v.setOnContextMenu((id, x, y) => latest.current.onContextMenu?.(id, { x, y, view: v }))
-    return () => { v.setOnSelect(undefined); v.setOnActivate(undefined); v.setOnContextMenu(undefined) }
+    if (latest.current.onNearEnd) v.setOnNearEnd(() => latest.current.onNearEnd?.())
+    return () => { v.setOnSelect(undefined); v.setOnActivate(undefined); v.setOnContextMenu(undefined); v.setOnNearEnd(undefined) }
   }, [latest])
   return (
     <TableHost {...rest} ref={attach} columns={columns} rows={rows} selectedId={selectedId} headerVisible={headerVisible}
@@ -164,11 +167,13 @@ export interface GridProps extends NoChildren {
   onActivate?: (id: string) => void
   onPlay?: (id: string) => void
   onContextMenu?: (id: string, at: { x: number; y: number; view: NativeGrid }) => void
+  /** Scrolling came within a screen of the end: load the next page. Give it from the first render. */
+  onNearEnd?: () => void
 }
 
 /** A native cover grid or shelf (NSCollectionView). */
 export function Grid(props: GridProps) {
-  const { items, itemWidth = 128, horizontal = false, selectedId, accessibilityLabel, onSelect, onActivate, onPlay, onContextMenu, ...rest } = props
+  const { items, itemWidth = 128, horizontal = false, selectedId, accessibilityLabel, onSelect, onActivate, onPlay, onContextMenu, onNearEnd, ...rest } = props
   const latest = useLatest(props)
   const attach = useCallback((v: NativeGrid | null) => {
     if (!v) return
@@ -176,7 +181,8 @@ export function Grid(props: GridProps) {
     v.setOnActivate((id) => latest.current.onActivate?.(id))
     v.setOnPlay((id) => latest.current.onPlay?.(id))
     v.setOnContextMenu((id, x, y) => latest.current.onContextMenu?.(id, { x, y, view: v }))
-    return () => { v.setOnSelect(undefined); v.setOnActivate(undefined); v.setOnPlay(undefined); v.setOnContextMenu(undefined) }
+    if (latest.current.onNearEnd) v.setOnNearEnd(() => latest.current.onNearEnd?.())
+    return () => { v.setOnSelect(undefined); v.setOnActivate(undefined); v.setOnPlay(undefined); v.setOnContextMenu(undefined); v.setOnNearEnd(undefined) }
   }, [latest])
   return <GridHost {...rest} ref={attach} items={items} itemWidth={itemWidth} horizontal={horizontal} selectedId={selectedId} accessibilityLabel={accessibilityLabel} />
 }

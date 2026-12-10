@@ -86,8 +86,9 @@ final class HybridNookSystem: HybridNookSystemSpec {
     NookKitSupport.onMainThread {
       guard let window = findMainWindow() else { return }
       if visible {
+        // No activate: after a sign-in the app is already active, and an app opened in the
+        // background (`open -g`, a login item) shouldn't take the focus from what is in front.
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
       } else {
         window.orderOut(nil)
       }
