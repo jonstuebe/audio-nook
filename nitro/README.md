@@ -41,6 +41,29 @@ beside your name at the foot of the sidebar.
 If port 8081 is taken, start the dev server with `bunx nitro-ui-macos start --port 8097` and launch
 with `bun run macos:dev http://localhost:8097`.
 
+### A library big enough to page, and downloads slow enough to watch
+
+`app/mock/server.ts` has four books, and its downloads finish at once. `test/mock.ts` is the same
+server with two additions, set by environment variables (app/ is unchanged):
+
+```sh
+cd nitro && MOCK_EXTRA_BOOKS=120 MOCK_THROTTLE_KBPS=256 bun test/mock.ts
+```
+
+`MOCK_EXTRA_BOOKS` adds generated books to Audiobooks (each 10 minutes, about 9.6 MB), so the
+library pages. `MOCK_THROTTLE_KBPS` sends track audio at that rate with an ETag and honours Range
+requests, so a download takes about 40 seconds and can be paused and resumed.
+`GET /__mock/ranges` lists the Range headers asked for so far.
+
+### The dev build runs beside the installed app
+
+`bun run macos:build` (and `macos:dev`) renames the Debug build to `com.example.audionook.dev`,
+shown as **Audio Nook Dev** (`scripts/dev-identity.sh`). Its single-instance lock, sign-in,
+settings and downloads are keyed by that bundle ID (`src/identity.ts`), so it never quits or
+shares state with an installed release copy. Signed out, the dev build fills in
+`http://127.0.0.1:13378` as the server. `NOOK_BACKGROUND=1 bun run macos:dev` opens it behind the
+front app without taking focus; the app no longer activates itself at launch.
+
 ### Why `macos:dev` and not `macos`
 
 `nitro-ui-macos run` signs the Debug app ad hoc, so every rebuild has a new signature. The saved
@@ -124,7 +147,9 @@ NitroUI has no audio player, file system, download-to-file or usable keychain, s
 | `unload()` | Stops and forgets the book |
 | `getState()` | `{ position, track, playing, buffering, ended, error }`, read four times a second |
 | `setNowPlaying(title, artist, duration)` | Control Center's Now Playing and the media keys (play/pause, ±30 s) |
-| `download(job, url, headerNames, headerValues, to)` | URLSession download straight to a file; answers `{ status, bytes }` |
+| `download(job, url, headerNames, headerValues, to, resumeFrom)` | URLSession download straight to a file; answers `{ status, bytes }`. With `resumeFrom` (a resume-data file) it continues with `downloadTask(withResumeData:)`; if the server or system can't honour that data, it starts the track over |
+| `pauseDownload(job, resumeTo)` | `cancel(byProducingResumeData:)`, writing the data to `resumeTo`; answers false when the server gave none (no ETag or Range support), and the track then restarts on resume |
+| `downloadProgress(job)` | `{ received, expected }` from the task's `NSProgress`, read twice a second |
 | `cancelDownload(job)`, `removePath(path)` | Cancel a download; delete a file or folder |
 | `keychainGet/keychainSet/keychainDelete(service, account, …)` | A generic password in the login keychain |
 
@@ -145,6 +170,10 @@ keyboard handling and accessibility, configured from React.
 | `NookSystem.enableSubmenus` | Gives submenu parents a target; turns off automatic window tabbing | nitro-ui-desktop's nested submenus come out disabled; AppKit adds Show Tab Bar to View |
 | `NookSystem.routeBareKeyEquivalents` | A local key monitor that offers Space to the menu bar | A focused `NSOutlineView` takes Space before the Play item sees it |
 | `NookSystem.focusToolbarSearch` | `NSSearchToolbarItem.beginSearchInteraction` | ⌘F, and keeping focus when the toolbar's items change |
+| `NookSystem.toggleDownloadsPopover`, `updateDownloadsPopover`, `closeDownloadsPopover` | `NSPopover` (transient) anchored to the Downloads toolbar item; rows with cover, `NSProgressIndicator` bar, status, and Pause/Resume, Cancel or Show in Finder buttons; Clear | nitro-ui-desktop has no popover |
+| `NookSystem.setToolbarItemProgress` | Draws a ring around the toolbar item's arrow, filled in the accent colour | Toolbar items take only an SF Symbol name |
+| `Grid`/`Table` `onNearEnd` | Fires when the scroll view's visible rect comes within one screen of the document's end | For infinite scrolling; there is no scroll position event to compute it from |
+| `NookSystem.bundleIdentifier` | `Bundle.main.bundleIdentifier` | Tells the dev build from release |
 
 Every grid cell and table row is an accessibility element with a name, Press (open) and Show Menu
 (the context menu), so VoiceOver and agent-desktop can use them like the mouse.
@@ -157,10 +186,36 @@ frame then stayed the same the control kept the shrunken width. The account pop-
 the sidebar shrank to fit "reader" each time the sidebar laid out again. The patch measures the cell
 instead. Drop it when nitro-ui-desktop fixes this upstream.
 
+## Downloads
+
+- **Book page.** Download turns into a small determinate circular `NSProgressIndicator` with
+  "66% · 6.4 MB of 9.6 MB" and Pause and Cancel buttons in the same place. Queued downloads say
+  Queued; paused ones say "Paused · 77%" with Resume. When it finishes the button becomes Remove
+  Download.
+- **Toolbar and popover.** A Downloads toolbar item sits left of the search field. Like Safari's, it
+  appears once there is something to show (a download running, queued, paused, failed or finished
+  and not yet cleared) and goes away after Clear empties the list. While anything downloads, its icon
+  shows a ring of overall progress, and the Dock icon shows how many books are still to download.
+- **One at a time.** Books download in the order asked; the others wait as Queued.
+- **Pause and resume** use URLSession resume data, so a resumed download sends a Range request and
+  continues where it stopped. Paused downloads and their resume data are kept on disk, so they stay
+  paused across a relaunch and resume from the same byte. A download still running when the app
+  quits starts that track over on the next launch (there is no resume data for it).
+
+## Library paging
+
+Books, Series and Collections load 48 at a time from the server (`limit` and `page`). Scrolling
+within about one screen of the end of the grid or list loads the next page, with a small spinner
+under it, until the server's total is reached. Changing sort or filter starts again from the first
+page. Authors isn't paged: Audiobookshelf answers it in one response.
+
 ## Screenshots
 
 `docs/screenshots/` has every screen in light and dark (`<screen>-light.png`, `<screen>-dark.png`),
 and `before/` has the same screens from the previous, hand-drawn version (commit 7e9675c).
+`detail-downloading-*`, `downloads-popover-*` and `library-paged-*` show a download in progress,
+the Downloads popover with paused, running and finished rows, and the library after scrolling
+through every page of the 124-book test mock.
 
 ## Keyboard
 

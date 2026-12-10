@@ -157,3 +157,31 @@ What that pass taught about nitro-ui-desktop 0.0.4:
     views itself, which fights a split view, and its split navigator would mean rebuilding
     navigation around its router. Text is drawn with the system font and semantic colours, so it
     looks native, but it isn't an `NSTextField`.
+
+## Downloads and paging
+
+Download progress on the book page, a Safari-style Downloads popover, pause and resume, and
+infinite scrolling in the library. nitro-ui-desktop had the `ProgressIndicator` (bar, spinner and
+the small circular determinate style on the book page) and toolbar buttons; the rest went into the
+app's own modules:
+
+- **NookAudio**: pause with `cancel(byProducingResumeData:)`, resume with
+  `downloadTask(withResumeData:)` (falling back to a fresh download when the data can't be
+  honoured), and live byte progress from the task's `NSProgress`.
+- **NookKit**: an `NSPopover` for the Downloads list (there is no popover in nitro-ui-desktop), a
+  progress ring drawn onto the toolbar item's image, and an `onNearEnd` event on the grid and table,
+  since NitroUI gives no scroll position to compute "near the bottom" from.
+
+What it taught:
+
+21. **No popover.** `NSPopover` is a few dozen lines, but rows that update in place, without
+    flicker, need AppKit views kept by id rather than React re-rendering into them.
+22. **Toolbar item images are reset whenever the toolbar's items change**, so the progress ring is
+    put back on a short timer while it shows.
+23. **Fast Refresh remounts providers**, so a loop that owns a long-running task (the download
+    queue) runs twice after a reload in dev. Release builds aren't affected.
+24. **A legacy (always shown) scroller narrows a scroll view**; rows pinned to a fixed width are
+    clipped under it. Rows follow the clip view's width instead.
+25. **The Debug and Release builds share one bundle ID** (`macos/config.json` has one), so a dev
+    build replaced the installed app through the single-instance lock. `scripts/dev-identity.sh`
+    renames the Debug build after it is built.
