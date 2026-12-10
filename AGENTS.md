@@ -1,4 +1,19 @@
-# NitroUI app
+# Audio Nook
+
+A macOS Audiobookshelf client built with React on nitro-ui-macos. Read [README.md](README.md) for
+install, run, test, build and release, and [docs/architecture.md](docs/architecture.md) for how the
+code fits together.
+
+- Bun is pinned in `mise.toml`. `bun install` generates the native modules' bindings and runs
+  `nitro-ui prepare`.
+- Check changes with `bun run typecheck` and `bun test test` (the data layer against
+  `test/mock.ts`). Run the app against the mock server (`bun run mock`) with
+  `bun run macos:start` and `bun run macos:dev`; drive the window with agent-desktop.
+- Debug builds are **Audio Nook Dev** (`com.audionook.app.dev`) and run beside an installed
+  **Audio Nook** (`com.audionook.app`) without sharing its state. Don't launch a Release build
+  while the installed app is running: they share a bundle ID and single-instance lock.
+
+## NitroUI
 
 Before working on this app, run `bun run nitro-ui upgrade --json` to check whether an SDK upgrade needs native project changes. When migrations are pending, read the skill and guides returned by that command. Apply them within the user's requested scope, or report the pending work. Do not mark migrations complete until their native changes have been validated.
 

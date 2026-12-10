@@ -45,7 +45,7 @@ one.
 | Need | Here |
 | --- | --- |
 | macOS + Xcode 27 / Swift 6.4 | Xcode 27.1, Swift 6.4, macOS 26.7 |
-| Bun **≥ 1.4.4** (package `engines`) | The repo pins 1.4.2 for Exact, so `nitro/mise.toml` pins 1.4.5 for `nitro/` only |
+| Bun **≥ 1.4.4** (package `engines`) | `mise.toml` pins 1.4.5 |
 | NitroUI 0.3.0 exactly, `nitro-core` nightly 137 | Installed by `create` |
 | First build | 142 s (compiles the native renderer and Hermes glue); later builds are incremental |
 
@@ -57,11 +57,11 @@ No Rust, no vendoring: everything comes from npm.
 
 | Audio Nook feature | nitro-ui-macos / NitroUI | Fit |
 | --- | --- | --- |
-| HTTP to the ABS server | `fetch` from `nitro-networking` (installed as a global by the runtime), `AbortController` | ✅ (no per-request timeout like Exact's `exactTimeout`) |
-| Keychain sign-in | `nitro-keychain` 0.1.0 compiles, but forces the data-protection keychain, which needs a team-signed `keychain-access-groups` entitlement; every call fails with errSecMissingEntitlement in a locally signed build | 🔧 three keychain calls in `NookAudio` (login keychain, like the Exact app); `store.ts` keeps a synchronous cache over one item |
+| HTTP to the ABS server | `fetch` from `nitro-networking` (installed as a global by the runtime), `AbortController` | ✅ (no per-request timeout) |
+| Keychain sign-in | `nitro-keychain` 0.1.0 compiles, but forces the data-protection keychain, which needs a team-signed `keychain-access-groups` entitlement; every call fails with errSecMissingEntitlement in a locally signed build | 🔧 three keychain calls in `NookAudio` (login keychain); `store.ts` keeps a synchronous cache over one item |
 | Persisted UI state (sort, layout, volume, rate…) | `nitro-mmkv` (Application Support) | ✅ |
 | Sign-in form | `ComboBox` for the server and `Button`s are native; `TextInput` is an `NSTextView` with no secure mode, so the fields are `NSTextField`/`NSSecureTextField` from `NookKit`. The form is its own fixed-size window (`createDesktopWindow`) | 🔧 two thin wrappers |
-| Sidebar: sections, counts, icons, ↑/↓, type-to-select | `SourceList` (NSOutlineView source list: sections, SF Symbols, badges, nesting, context menus) | ✅ native, better than the drawn one in `app/sidebar.contract` |
+| Sidebar: sections, counts, icons, ↑/↓, type-to-select | `SourceList` (NSOutlineView source list: sections, SF Symbols, badges, nesting, context menus) | ✅ native, better than a drawn one |
 | Sidebar search field | `SearchField` above the `SourceList` | ✅ |
 | Folding sections | `SourceList` sections are always expanded; use parent rows with `expandedIds` | 🟡 |
 | Sidebar fold (⌃⌘S) and drag width | `createSplitNavigator` (NSSplitViewController) + toolbar `sidebarToggle` | 🟡 split navigator is a *navigation* router; a hand-built row with a fixed-width sidebar is simpler |
@@ -81,11 +81,11 @@ No Rust, no vendoring: everything comes from npm.
 | Playing downloaded files | AVPlayer with `file://` URLs | 🔧 same module |
 | Keyboard shortcuts (space, ⌘←/→, ⌃⌘S, ⌘F…) | `DesktopMenu.setApplicationMenu` items with `shortcut` (menu accelerators), `onKeyDown` on focused views | ✅ |
 | Media keys / Now Playing in Control Centre | No API | 🔧 in `NookAudio` (`setNowPlaying`, MPRemoteCommandCenter play/pause/±30 s) |
-| Mini Player | `createDesktopWindow({ alwaysOnTop, width, height })` gives a second, small floating window with its own React tree | 🟡 the Exact app *shrinks the main window*; nitro-ui-desktop has no handle on the first window's frame, so the mini player is a separate window |
+| Mini Player | `createDesktopWindow({ alwaysOnTop, width, height })` gives a second, small floating window with its own React tree | 🟡 nitro-ui-desktop has no handle on the first window's frame, so the main window can't shrink into a mini player; it is a separate window |
 | Light/dark, accent colour | `useColorScheme()`, `Appearance`; native controls follow the system. Plain views need colours, and there is no API for AppKit's semantic colours | 🟡 `NookKit` reads `NSColor`'s semantic colours and reports accent and contrast changes |
 | Liquid Glass (macOS 26) | `nitro-ui-glass` (`NSGlassEffectView`) | ✅ optional |
 | Release build, .dmg, signing | `nitro-ui-macos package` | ✅ |
-| Tests | No UI test runner like Exact's contract tests; Bun tests for the data layer; agent-desktop for the window | 🟡 |
+| Tests | No UI test runner; Bun tests for the data layer; agent-desktop for the window | 🟡 |
 
 ## Gaps, in order of weight
 
@@ -98,12 +98,12 @@ No Rust, no vendoring: everything comes from npm.
    for a nitro-ui-macos release.
 3. **No handle on the main window's frame** → Mini Player as a separate floating window.
 4. **No image colour sampling** → the player's cover-coloured backdrop is approximated.
-5. **No UI test harness** comparable to Exact's `*.test.contract` files.
-6. Bun ≥ 1.4.4 vs the repo's 1.4.2 pin (solved per-directory with `nitro/mise.toml`).
+5. **No UI test harness**: the window is checked by hand and with agent-desktop.
+6. Bun ≥ 1.4.4 (`mise.toml` pins 1.4.5).
 
 ## What building it taught (added after the port)
 
-Found while building the app in `nitro/`, beyond the feature map above:
+Found while building the app, beyond the feature map above:
 
 7. **Plain views have no accessibility props.** `View` takes no `accessibilityLabel` or role, so a
    drawn icon button (play, skip, speed) is invisible to VoiceOver and to UI automation. Text and

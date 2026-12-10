@@ -1,7 +1,7 @@
 # Screenshots
 
 Audio Nook on nitro-ui-macos, driven with agent-desktop against the mock server
-(`cd app && bun mock/server.ts`), on macOS 26. Each screen is here in light and dark
+(`bun run mock`), on macOS 26. Each screen is here in light and dark
 (`<screen>-light.png`, `<screen>-dark.png`). `before/` has the same screens from the previous,
 hand-drawn version (commit 7e9675c), run from the same app binary.
 
