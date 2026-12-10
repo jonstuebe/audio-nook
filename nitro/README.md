@@ -186,6 +186,15 @@ frame then stayed the same the control kept the shrunken width. The account pop-
 the sidebar shrank to fit "reader" each time the sidebar laid out again. The patch measures the cell
 instead. Drop it when nitro-ui-desktop fixes this upstream.
 
+## App icon
+
+`macos/AppIcon.icns` is the Exact app's icon (the bookshelf on dark green), copied from the shipped
+app with all ten sizes; `art/app-icon-1024.png` and `art/app-icon.svg` are its sources, copied from
+`app/art/`. `macos/config.json` points `icon` at the `.icns`, and `nitro-ui-macos build` copies it
+into `Contents/Resources` (`CFBundleIconFile`), so Finder, the Dock and the About panel show it in
+both Debug and Release builds. The sign-in window shows the same icon, loaded from the bundle
+(`ImageFactory.loadFromResources('AppIcon')`), as macOS sign-in panels do.
+
 ## Downloads
 
 - **Book page.** Download turns into a small determinate circular `NSProgressIndicator` with
@@ -196,6 +205,8 @@ instead. Drop it when nitro-ui-desktop fixes this upstream.
   appears once there is something to show (a download running, queued, paused, failed or finished
   and not yet cleared) and goes away after Clear empties the list. While anything downloads, its icon
   shows a ring of overall progress, and the Dock icon shows how many books are still to download.
+  The popover's rows sit on an opaque window-background surface, since the popover's own material
+  blurred the covers behind it into the list.
 - **One at a time.** Books download in the order asked; the others wait as Queued.
 - **Pause and resume** use URLSession resume data, so a resumed download sends a Range request and
   continues where it stopped. Paused downloads and their resume data are kept on disk, so they stay

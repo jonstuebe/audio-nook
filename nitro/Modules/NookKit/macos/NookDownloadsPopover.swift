@@ -74,6 +74,16 @@ private final class DownloadsPopover: NSObject, NSPopoverDelegate {
   }
 }
 
+/// A view filled with the window background colour, re-resolved when the appearance changes.
+private final class SolidBackdrop: NSView {
+  override var wantsUpdateLayer: Bool { true }
+  override func updateLayer() {
+    wantsLayer = true
+    layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+  }
+  override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
+}
+
 /// The popover's content: a header with Clear, then a row per download in a scroll view.
 private final class DownloadsContent: NSView {
   var onAction: ((String, String) -> Void)?
@@ -91,8 +101,18 @@ private final class DownloadsContent: NSView {
   private var rowViews: [String: DownloadRowView] = [:]
   private var height: NSLayoutConstraint!
 
+  /// An opaque backdrop in the window background colour, so the rows sit on a plain surface: the
+  /// popover's own material blurs what is behind it, and over the cover grid that smeared the
+  /// covers' colours across the list. (A within-window NSVisualEffectView still shows the blur,
+  /// since the popover's window is itself translucent.)
+  private let backdrop = SolidBackdrop()
+
   init() {
     super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 120))
+    backdrop.wantsLayer = true
+    backdrop.frame = bounds
+    backdrop.autoresizingMask = [.width, .height]
+    addSubview(backdrop)
     title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
     clear.bezelStyle = .push
     clear.controlSize = .small
